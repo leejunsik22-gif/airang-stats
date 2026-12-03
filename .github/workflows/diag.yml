@@ -12,12 +12,12 @@ jobs:
           set +e; mkdir -p data
           {
             date -u
-            for h in www.goatcounter.com gc.zgo.at airang-daejeon.goatcounter.com; do
+            for h in www.goatcounter.com gc.zgo.at hyoforest-daejeon.goatcounter.com; do
               echo "== $h"; getent hosts $h || echo "DNS 실패"
               curl -sS -m 20 -o /dev/null -w "code=%{http_code} ip=%{remote_ip} t=%{time_total}\n" https://$h/ 2>&1
             done
             echo "== count.js"; curl -sS -m 20 -o /dev/null -w "code=%{http_code} size=%{size_download}\n" https://gc.zgo.at/count.js 2>&1
-            echo "== api yongin (키)"; curl -sS -m 20 -o /tmp/y.txt -w "code=%{http_code}\n" -H "Authorization: Bearer $GC_KEY_YONGIN" "https://airang-daejeon.goatcounter.com/api/v0/me" 2>&1; head -c 200 /tmp/y.txt | grep -o '"[a-z_]*"' | head -5; echo
+            echo "== api yongin (키)"; curl -sS -m 20 -o /tmp/y.txt -w "code=%{http_code}\n" -H "Authorization: Bearer $GC_KEY_YONGIN" "https://hyoforest-daejeon.goatcounter.com/api/v0/me" 2>&1; head -c 200 /tmp/y.txt | grep -o '"[a-z_]*"' | head -5; echo
             echo "== api suwon (키)"; curl -sS -m 20 -o /tmp/s.txt -w "code=%{http_code}\n" -H "Authorization: Bearer $GC_KEY_SUWON" "https://suwon-edu-app.goatcounter.com/api/v0/me" 2>&1; echo
             R=$(cat relay.txt); echo "== relay $R"
             curl -sS -m 30 -o /tmp/r.txt -w "code=%{http_code}\n" -H "Authorization: Bearer $GC_KEY_SUWON" "$R/api/v0/me?site=suwon-edu-app" 2>&1; head -c 300 /tmp/r.txt; echo
