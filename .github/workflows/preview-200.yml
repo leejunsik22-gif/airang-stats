@@ -1,6 +1,7 @@
 name: preview-200 (효숲 B안 시험 주소 — 운영과 분리)
 # 2026-12-08 클로드 · 대표 지시 12-08 15:34(H-01 B안 시험판, 병렬 진행). CLAUDE.md §2-3 시험 주소 단계.
-# 화면: airang-cities fix-200 (운영 main + 아이 정보 입력·저장·옮기기 쉼 + 처리방침 초안 + 검색 설명 정리)
+# 화면: airang-cities fix-200 (운영 main + 아이 정보 입력·저장·옮기기 쉼 + 처리방침 초안 + 검색 설명 정리) 
+# 2026-12-08 2차: fix-200 0f64e6d (클로드 육안에서 찾은 문구 2곳 고침)
 # 자료: 운영 main 의 data 그대로(병원 등 비공개 자료 넣지 않음). 통계 스크립트 뺌. 검색엔진 수집 막음(noindex).
 # 주소: 기존 시험 프로젝트 airang-hosp-preview 를 재사용(새 프로젝트 만들지 않음). 이전 시험 화면(fix-ime-hosp)으로 되돌리려면
 #       airang-stats hosp-preview 가지의 hosp-preview.action 을 다시 push(내용 up) → 그 워크플로가 다시 올림.
