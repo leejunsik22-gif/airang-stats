@@ -1,0 +1,61 @@
+name: preview-200 (효숲 B안 시험 주소 — 운영과 분리)
+# 2026-12-08 클로드 · 대표 지시 12-08 15:34(H-01 B안 시험판, 병렬 진행). CLAUDE.md §2-3 시험 주소 단계.
+# 화면: airang-cities fix-200 (운영 main + 아이 정보 입력·저장·옮기기 쉼 + 처리방침 초안 + 검색 설명 정리)
+# 자료: 운영 main 의 data 그대로(병원 등 비공개 자료 넣지 않음). 통계 스크립트 뺌. 검색엔진 수집 막음(noindex).
+# 주소: 기존 시험 프로젝트 airang-hosp-preview 를 재사용(새 프로젝트 만들지 않음). 이전 시험 화면(fix-ime-hosp)으로 되돌리려면
+#       airang-stats hosp-preview 가지의 hosp-preview.action 을 다시 push(내용 up) → 그 워크플로가 다시 올림.
+on:
+  push:
+    branches: [preview-200]
+    paths: [".github/workflows/preview-200.yml"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/preview-200'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ec2068662f417d156ec0ebeda41a396e
+      PROJ: airang-hosp-preview
+      GUS: "djdonggu djjunggu djseogu yuseong daedeok"
+      REF: fix-200
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: npm i -g wrangler@3 >/dev/null 2>&1
+      - uses: actions/checkout@v4
+        with: { repository: leejunsik22-gif/airang-cities, ref: fix-200, path: src }
+      - uses: actions/checkout@v4
+        with: { repository: leejunsik22-gif/airang-cities, ref: main, path: live, sparse-checkout: data }
+      - name: 화면 빌드 (fix-200) + 운영 자료
+        run: |
+          cd src && echo "시험 원본: airang-cities $REF $(git rev-parse --short HEAD)" && cd ..
+          args="--city entry"; for g in $GUS; do args="$args --city $g"; done
+          python3 src/app/build.py --out site $args >/dev/null
+          rm -rf site/inquiry/admin
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > site/_headers
+          for g in $GUS; do
+            mkdir -p site/$g/data && cp live/data/$g/* site/$g/data/
+            f=site/$g/index.html
+            sed -i "s#\"https://raw.githubusercontent.com/\" + REPO + \"/main/data/$g/\"#\"./data/\"#" $f
+            sed -i 's#<script data-goatcounter=[^>]*></script>##' $f
+            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 200 B안</div>@' $f
+            grep -q '"./data/"' $f || { echo "::error::$g 자료 주소 바꾸기 실패"; exit 1; }
+          done
+      - name: 시험 주소에 올리기 (기존 시험 프로젝트)
+        run: wrangler pages deploy site --project-name "$PROJ" --branch main --commit-dirty=true 2>&1 | tail -3
+      - name: 실제 시험 주소에서 확인
+        run: |
+          B=https://$PROJ.pages.dev; sleep 20; ok=0; bad=0
+          chk() { if [ "$2" = "$3" ]; then echo "통과 | $1 ($2)"; ok=$((ok+1)); else echo "실패 | $1 (기대 $3, 실제 $2)"; bad=$((bad+1)); fi; }
+          chk "입구 열림" "$(curl -s -o /dev/null -w '%{http_code}' $B/entry/)" 200
+          chk "입구 검색 설명에 비공개 메뉴 없음" "$(curl -s $B/entry/ | grep '<meta name="description"' | grep -c '급식\|병원\|혜택' || true)" 0
+          chk "검색엔진 수집 막음" "$(curl -sI $B/entry/ | grep -ci 'x-robots-tag: noindex' || true)" 1
+          for g in $GUS; do
+            chk "$g 화면 열림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/)" 200
+            chk "$g 아이 기능 쉼(KID_OFF)" "$(curl -s $B/$g/ | grep -c 'const KID_OFF = true;' || true)" 1
+            chk "$g 통계 스크립트 없음" "$(curl -s $B/$g/ | grep -c goatcounter.com/count || true)" 0
+            chk "$g 병원 비공개 유지" "$(curl -s $B/$g/data/_status.json | jq '.files["hospitals.json"].published')" false
+          done
+          echo "합계: 통과 $ok / 실패 $bad"; [ $bad -eq 0 ]
