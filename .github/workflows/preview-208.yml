@@ -4,6 +4,7 @@ name: preview-208 (효숲 오픈 후보 시험 주소 — 운영과 분리)
 # 2026-12-14 2차: sim-208e f25a3e4 (208f — 피트 HYO-030 보완: 옛 키 옮기기·백업 칸 제한·지우기 확인)
 # 2026-12-14 3차: sim-208e fdee6e8 (208g — 피트 HYO-031 보완: 백업 값 검사·지우기 조회 오류)
 # 2026-12-14 4차: sim-208e eb6efc4 (208h — 갱신 시험 보강, 앱 화면 변경 없음)
+# 2026-12-14 5차: sim-208e 202db36 (208i — 44a8ae·대표 결정 4f4cc8: 아이 정보 켬(그림+색, 글자 칸 없음)·아이별 알레르기·잠금 번호 암호화, 내 일정·옮기기는 계속 쉼)
 # 자료: 운영 main data 그대로 → 급식·병원은 운영 상태(보류)로 보임. 급식·병원 공개 화면은 운영 반영 때 새 검문(gate)으로 열림(이 주소로는 확인 안 됨).
 # (아래는 preview-200 에서 물려받은 기록)
 # 화면: airang-cities fix-200 (운영 main + 아이 정보 입력·저장·옮기기 쉼 + 처리방침 초안 + 검색 설명 정리) 
@@ -65,11 +66,15 @@ jobs:
           chk "검색엔진 수집 막음" "$(curl -sI $B/entry/ | grep -ci 'x-robots-tag: noindex' || true)" 1
           for g in $GUS; do
             chk "$g 화면 열림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/)" 200
-            chk "$g 아이 기능 쉼(KID_OFF)" "$(curl -s $B/$g/ | grep -c 'const KID_OFF = true;' || true)" 1
+            chk "$g 아이 기능 켬(KID_OFF=false, 208i)" "$(curl -s $B/$g/ | grep -c 'const KID_OFF = false;' || true)" 1
             chk "$g 통계 스크립트 없음" "$(curl -s $B/$g/ | grep -c goatcounter.com/count || true)" 0
             chk "$g 병원 비공개 유지(운영 자료)" "$(curl -s $B/$g/data/_status.json | jq '.files["hospitals.json"].published')" false
             P=$(curl -s $B/$g/)
-            chk "$g 알레르기 기능 끔(AL_OFF)" "$(echo "$P" | grep -c 'const AL_OFF = true;' || true)" 1
+            chk "$g 아이별 알레르기 켬(AL_OFF=false, 208i)" "$(echo "$P" | grep -c 'const AL_OFF = false;' || true)" 1
+            chk "$g 기기 단위 알레르기 끔(AL_DEVICE_OFF)" "$(echo "$P" | grep -c 'const AL_DEVICE_OFF = true;' || true)" 1
+            chk "$g 내 일정·옮기기 쉼" "$(echo "$P" | grep -c 'const MYEV_OFF = true, MOVE_OFF = true;' || true)" 1
+            chk "$g 잠금 번호 PBKDF2 31만 번" "$(echo "$P" | grep -c 'LOCK_ITER = 310000' || true)" 1
+            chk "$g 아이 이름 칸 없음" "$(echo "$P" | grep -c 'id="kname"' || true)" 0
             chk "$g 백업 항목 축소(관심 지역·저장)" "$(echo "$P" | grep -c 'const BK_KEYS = \["edu.favs", "edu.region"\];' || true)" 1
             chk "$g 처리방침 보호 담당" "$(echo "$P" | grep -c '곁나루 개인정보 담당' || true)" 1
             chk "$g 처리방침 연락처" "$(echo "$P" | grep -c 'contact: "hyoforest.kr@gmail.com"' || true)" 1
