@@ -7,6 +7,7 @@ name: preview-208 (효숲 오픈 후보 시험 주소 — 운영과 분리)
 # 2026-12-14 5차: sim-208e 202db36 (208i — 44a8ae·대표 결정 4f4cc8: 아이 정보 켬(그림+색, 글자 칸 없음)·아이별 알레르기·잠금 번호 암호화, 내 일정·옮기기는 계속 쉼)
 # 2026-12-14 6차: sim-208e a6ae422 (208i 보완 — HYO-033 필수: 통계 격리 틀·캘린더 파일 끔·잠금 되돌림·자동 다시 잠김)
 # 2026-12-14 7차: sim-208e 8e42a47 (208i 보완2 — 피트 HYO-034 지적 3건)
+# 2026-12-14 8차: sim-208e c10be2f (208i-p 처리방침 91cfd7·217/218 v02 + 대표 갤럭시 확인 가벼움 3건, 결정 53233b)
 # 자료: 운영 main data 그대로 → 급식·병원은 운영 상태(보류)로 보임. 급식·병원 공개 화면은 운영 반영 때 새 검문(gate)으로 열림(이 주소로는 확인 안 됨).
 # (아래는 preview-200 에서 물려받은 기록)
 # 화면: airang-cities fix-200 (운영 main + 아이 정보 입력·저장·옮기기 쉼 + 처리방침 초안 + 검색 설명 정리) 
@@ -82,7 +83,10 @@ jobs:
             chk "$g 통계 격리 틀(sandbox allow-scripts)" "$(echo "$P" | grep -c 'f.setAttribute("sandbox", "allow-scripts")' || true)" 1
             chk "$g 캘린더 파일 끔(ICS_OFF)" "$(echo "$P" | grep -c 'const ICS_OFF = true;' || true)" 1
             chk "$g 백업 항목 축소(관심 지역·저장)" "$(echo "$P" | grep -c 'const BK_KEYS = \["edu.favs", "edu.region"\];' || true)" 1
-            chk "$g 처리방침 보호 담당" "$(echo "$P" | grep -c '곁나루 개인정보 담당' || true)" 1
+            chk "$g 처리방침 운영자 성명 확인 칸(91cfd7)" "$(echo "$P" | grep -c 'v(O.personName, "운영자 성명 — 대표 확인")' || true)" 1
+            chk "$g 처리방침 '곁나루 개인정보 담당' 없음" "$(echo "$P" | grep -c '곁나루 개인정보 담당' || true)" 0
+            chk "$g 캘린더 추가 안내 문구 없음" "$(echo "$P" | grep -c '캘린더에 추가</b>를 누르면' || true)" 0
+            chk "$g 단추 낱말 단위 줄바꿈" "$(echo "$P" | grep -c '.btn{word-break:keep-all' || true)" 1
             chk "$g 처리방침 연락처" "$(echo "$P" | grep -c 'contact: "hyoforest.kr@gmail.com"' || true)" 1
             chk "$g 숙소 광고 칸 꺼짐(AD=null)" "$(echo "$P" | grep -c 'const AD = null;' || true)" 1
             chk "$g '지금 문 연' 문구 없음" "$(echo "$P" | grep -c '지금 문 연 소아과\"' || true)" 0
