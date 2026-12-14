@@ -67,7 +67,7 @@ jobs:
           { sha=$(cd all && find . -type f | sort | xargs sha256sum | sha256sum | cut -c1-16)
             if [ "$(cat deployed/all 2>/dev/null)" = "$sha" ] && [ "${{ github.event.inputs.force }}" != "yes" ]; then echo "앱 그대로 (올리지 않음)"
             elif { wrangler pages project create airang-daejeon-all --production-branch main >/dev/null 2>&1 || true; } && wrangler pages deploy all --project-name airang-daejeon-all --branch main --commit-dirty=true > /tmp/d.log 2>&1; then tail -2 /tmp/d.log; echo "$sha" > deployed/all; echo "앱 $(ls -d all/*/ | wc -l)곳 한 번에 올림"
-            else tail -6 /tmp/d.log; echo "::warning::배포 실패 (다음 실행 때 다시 올림)"; fi
+            else tail -6 /tmp/d.log; echo "::error::배포 실패 (다음 실행 때 다시 올림)"; touch /tmp/deploy_failed; fi   # 229: 업로드 실패를 작업 실패로(12-14 219 사고 재발 방지, 대표 승인)
             # 새 도시 주소: airang-daejeon-all 에 아직 없으면 붙임 (DNS CNAME <도시> → airang-daejeon-all.pages.dev 필요)
             A=https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/airang-daejeon-all/domains
             python3 -c "import json;c=json.load(open('src-cities/app/cities.json'));print('\n'.join([v['domain'] for v in c['cities'].values()]+[c['entry']['domain']]))" | while read dom; do
@@ -87,3 +87,8 @@ jobs:
           for r in airang-cities airang-stats; do GH_TOKEN=${{ github.token }} gh api "repos/leejunsik22-gif/$r/actions/runs?per_page=40" --jq "[.workflow_runs[] | {repo:\"$r\", name, title:.display_title, st:.status, ok:.conclusion, at:.created_at, url:.html_url}]"; done | python3 -c "import sys,json;print(json.dumps([x for l in sys.stdin if l.strip().startswith('[') for x in json.loads(l) if isinstance(x,dict)],ensure_ascii=False))" > data/runs.json || true
           git add deployed data/cf-apps.txt data/runs.json; git diff --cached --quiet && exit 0
           git commit -m "앱 배포 기록"; for i in 1 2 3; do git pull --rebase --autostash && git push && break; sleep 5; done
+      - name: 배포 실패면 작업도 실패로 표시 (229)
+        if: always()
+        run: |
+          if [ -f /tmp/deploy_failed ]; then echo "::error::Cloudflare 업로드 실패 — 운영 화면은 이전 판 그대로. 기록(data/cf-apps.txt)을 확인하세요"; exit 1; fi
+          echo "업로드 실패 없음"
