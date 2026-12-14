@@ -23,7 +23,7 @@ jobs:
         run: |
           cd notifytest
           K=$(openssl rand -hex 16); echo "::add-mask::$K"
-          wrangler deploy --var ONE_TIME_KEY:$K 2>&1 | grep -v -i token | tail -6 | tee /tmp/dep.log
+          wrangler deploy --var ONE_TIME_KEY:$K 2>&1 | tail -25 | tee /tmp/dep.log
           URL=$(grep -o 'https://[^ ]*workers.dev' /tmp/dep.log | head -1); echo "주소: $URL"
           test -n "$URL" || { echo "::error::Worker 올리기 실패"; exit 1; }
           sleep 15
