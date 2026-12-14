@@ -18,6 +18,7 @@ export default {
       return fn ? fn({ request: req, env, params: {} }) : new Response("Method Not Allowed", { status: 405, headers: { allow: "GET, POST, DELETE" } });
     }
     if (url.pathname === "/inquiry" || url.pathname.startsWith("/inquiry/")) return env.ASSETS.fetch(req);   // 문의 화면은 어느 주소에서든 같은 곳
+    if (url.pathname.startsWith("/fonts/")) return env.ASSETS.fetch(req);   // 231: 자체 제공 글꼴도 어느 주소에서든 같은 곳
     const key = HOSTS[url.hostname];
     if (!key) {
       // 아직 안 연 도시 주소(…daejeon.example.invalid)로 들어오면 입구로 보냄

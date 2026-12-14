@@ -41,7 +41,7 @@ jobs:
           import json, os, sys
           want = sorted(list(json.load(open("src-cities/app/cities.json", encoding="utf-8"))["cities"]) + ["entry"])
           have = sorted(d for d in os.listdir("all") if os.path.isdir(os.path.join("all", d)) and not d.startswith("_"))
-          extra = [d for d in have if d not in want and d not in ("guide", "inquiry")]   # inquiry: 문의 화면(2026-11-09 대표 승인)
+          extra = [d for d in have if d not in want and d not in ("guide", "inquiry", "fonts")]   # inquiry: 문의 화면(2026-11-09 대표 승인) · fonts: 자체 제공 글꼴(231)
           if extra or any(w not in have for w in want): print("::error::빌드 폴더가 운영 도시와 다름 — 있어야 할 것 %s / 실제 %s" % (want, have)); sys.exit(1)
           print("빌드 폴더 확인:", have)
           PY
