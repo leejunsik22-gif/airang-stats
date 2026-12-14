@@ -869,7 +869,7 @@ function pcGo(t) { pcTab = t; try { sessionStorage.setItem("airang.admin.pc", t)
 function pcSet(k, v) { if (k === "sido") pcSido = v; if (k === "sort") pcSort = v; if (k === "city") { appCity = v; try { sessionStorage.setItem("airang.admin.app", v); } catch (e) {} } render(); }
 function pcSearch(v) { pcQ = v.trim(); const t = document.getElementById("pctable"); if (t) t.innerHTML = pcTable(pcTab === "dash" ? 14 : 99); }
 const REPOS = ["leejunsik22-gif/airang-cities", "leejunsik22-gif/airang-stats"];
-const RUN_SKIP = /^(relay|stats|speedcheck|cors|cfcheck|dnscheck|gccheck|probe|diag)/;
+const RUN_SKIP = /^(relay|stats|speedcheck|cors|cfcheck|dnscheck|gccheck|probe|diag|notify-test|preview|code-check|daegu-staging)/;   // 236: 시험·미리보기 작업은 운영 오류 집계에서 뺌(대표 지시 2026-12-15)
 async function loadRuns() {
   if (RUNS_FROM === "모음" && Array.isArray(RUNS)) return;   // 관제 작업으로 받은 기록 사용 (10분마다 새로)
   if (RUNS && Date.now() - runsAt < (RUNS.err ? 30e3 : 5 * 60e3)) return;
