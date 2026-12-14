@@ -1,0 +1,40 @@
+name: mail-setup (효숲 문의 알림 — hyoforest.com 메일 설정 확인·켜기, 230)
+# 230(대표 승인 2026-12-14 16:12): 문의 접수 알림 실제 시험 준비. check = 읽기만. enable = Email Routing 켜기 + 받는 주소(hyoforest.kr@gmail.com) 등록(인증 메일 발송).
+# 기존 DNS 기록은 바꾸거나 지우지 않는다. 값(토큰)은 출력하지 않는다.
+on:
+  workflow_dispatch:
+    inputs:
+      action: { description: "check 또는 enable", required: true, default: "check" }
+permissions:
+  contents: write
+jobs:
+  mail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ec2068662f417d156ec0ebeda41a396e
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set +e; mkdir -p data; exec > >(tee data/mail-setup.txt) 2>&1
+          H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"; API=https://api.cloudflare.com/client/v4
+          echo "== $(date -u +%FT%TZ) action=${{ github.event.inputs.action }}"
+          Z=$(curl -s "$API/zones?name=hyoforest.com" -H "$H" | jq -r '.result[0].id // empty'); echo "zone 찾음: $([ -n "$Z" ] && echo 예 || echo 아니오)"
+          echo "== DNS 기록 (종류·이름만, MX/TXT 는 내용 앞부분)"
+          curl -s "$API/zones/$Z/dns_records?per_page=100" -H "$H" | jq -r '.result[] | "\(.type)\t\(.name)\t" + (if (.type=="MX" or .type=="TXT") then (.content|tostring|.[0:40]) else "-" end)'
+          echo "== Email Routing 상태"
+          curl -s "$API/zones/$Z/email/routing" -H "$H" | jq -c '{success, errors:[.errors[]?.message], enabled:.result.enabled, status:.result.status}'
+          echo "== 받는 주소 목록(인증 여부)"
+          curl -s "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/email/routing/addresses" -H "$H" | jq -c '{success, errors:[.errors[]?.message], list:[.result[]? | {email, verified:(.verified!=null)}]}'
+          if [ "${{ github.event.inputs.action }}" = "enable" ]; then
+            echo "== 켜기"
+            curl -s -X POST "$API/zones/$Z/email/routing/dns" -H "$H" -H "Content-Type: application/json" -d '{}' | jq -c '{success, errors:[.errors[]?.message]}'
+            curl -s -X POST "$API/zones/$Z/email/routing/enable" -H "$H" -H "Content-Type: application/json" -d '{}' | jq -c '{success, errors:[.errors[]?.message], enabled:.result.enabled}'
+            echo "== 받는 주소 등록(인증 메일 발송)"
+            curl -s -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/email/routing/addresses" -H "$H" -H "Content-Type: application/json" -d '{"email":"hyoforest.kr@gmail.com"}' | jq -c '{success, errors:[.errors[]?.message]}'
+          fi
+      - run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/mail-setup.txt; git diff --cached --quiet && exit 0
+          git commit -m "메일 설정 확인 기록"; for i in 1 2 3; do git pull --rebase --autostash && git push && break; sleep 5; done
