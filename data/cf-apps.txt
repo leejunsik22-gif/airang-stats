@@ -1,10 +1,6 @@
-
-  Failed to publish your Function. Got error: Uncaught Error: Disallowed operation called within global scope. Asynchronous I/O (ex: fetch() or connect()), setting a timeout, and generating random values are not allowed within global scope. To fix this error, perform this operation within a handler. [4mhttps://developers.cloudflare.com/workers/runtime-apis/handlers/[0m
-    at functions/_shared/inquiry.js:65:34
-
-
-🪵  Logs were written to "/home/runner/.config/.wrangler/logs/wrangler-2026-12-14_03-04-10_573.log"
-::warning::배포 실패 (다음 실행 때 다시 올림)
+🌎 Deploying...
+✨ Deployment complete! Take a peek over at https://f5a24060.airang-daejeon-all.pages.dev
+앱 8곳 한 번에 올림
 임시 도메인 — 주소 연결 건너뜀: djdonggu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
 임시 도메인 — 주소 연결 건너뜀: djjunggu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
 임시 도메인 — 주소 연결 건너뜀: djseogu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
