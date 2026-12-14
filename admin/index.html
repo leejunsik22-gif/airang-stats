@@ -1063,7 +1063,7 @@ function securityPanel() {   // 관리자 권한·보안 — 이 화면이 실�
       ${row("할 수 있는 것", "방문 통계 읽기 · 검문·감시·변경 결과 읽기 · 앱 미리보기", true)}
       ${row("할 수 없는 것(의도)", "자료 공개·승인·설정 변경 — GitHub(leejunsik22-gif) 계정으로만 · 새 도시 공개는 publish-city '승인' 입력", true)}
       ${row("페이지 보호 헤더", "noindex · no-referrer · frame-ancestors 제한 (admin/_headers)", true)}
-      ${row("검토 필요", "frame-ancestors 에 songgollab.co.kr(이전 친구 도메인)이 남아 있음 — 대표 승인 뒤 제거 권장", false)}
+      ${row("이전 친구 도메인", "frame-ancestors 에서 songgollab.co.kr 제거함(2026-12-14 대표 승인)", true)}
     </tbody></table></div>
     <div class="row2" style="margin-top:12px"><button class="btn soft" onclick="lock()">지금 잠그기</button><button class="btn soft" onclick="if(confirm('이 기기의 관리자 키를 지우고 다시 등록할까요?'))forget()">키 지우고 다시 등록(비밀번호 변경)</button><a class="btn soft" href="https://github.com/settings/security" target="_blank" rel="noopener">GitHub 2단계 인증 확인 ↗</a></div>
     <p class="sub" style="margin:10px 0 0">접속 기록·권한 등급은 서버가 없어 제공하지 않아요(실제 없는 기능은 표시하지 않음).</p></div>`;
