@@ -1,0 +1,34 @@
+name: notify-test-232 (효숲 문의 알림 실제 발송 1회 시험 — 운영과 분리)
+# 232 (대표 승인 2026-12-14 16:12 '클로드 권장대로'): 시험용 Worker 를 올려 고정 문구 알림 1통 → 결과 확인 → Worker 삭제.
+on:
+  push:
+    branches: [notify-test-232]
+    paths: [".github/workflows/notify-test-232.yml", "notifytest/**"]
+permissions:
+  contents: read
+jobs:
+  t:
+    if: github.ref == 'refs/heads/notify-test-232'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ec2068662f417d156ec0ebeda41a396e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: npm i -g wrangler@3 >/dev/null 2>&1
+      - name: 올리기 → 1통 보내기
+        run: |
+          cd notifytest
+          K=$(openssl rand -hex 16); echo "::add-mask::$K"
+          wrangler deploy --var ONE_TIME_KEY:$K 2>&1 | grep -v -i token | tail -6 | tee /tmp/dep.log
+          URL=$(grep -o 'https://[^ ]*workers.dev' /tmp/dep.log | head -1); echo "주소: $URL"
+          test -n "$URL" || { echo "::error::Worker 올리기 실패"; exit 1; }
+          sleep 15
+          for i in 1 2 3; do R=$(curl -s -w ' %{http_code}' "$URL/?k=$K"); echo "결과($i): $R"; case "$R" in sent*200) break;; esac; sleep 10; done
+          curl -s -o /dev/null -w '열쇠 없이 요청: %{http_code} (403 이어야 함)\n' "$URL/"
+      - name: 지우기 (항상)
+        if: always()
+        run: cd notifytest && wrangler delete --force 2>&1 | grep -v -i token | tail -3 || true
