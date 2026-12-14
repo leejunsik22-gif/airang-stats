@@ -1156,7 +1156,7 @@ function evidencePanel() {   // 검증 필요·공개 제외·보류 숫자의 �
 const CITIES_REPO = "leejunsik22-gif/airang-cities", CITIES_RAW = `https://raw.githubusercontent.com/${CITIES_REPO}/main/`;
 let REGIONS = null, regionsLoading = false;
 function loadRegions() { if (regionsLoading) return; regionsLoading = true;
-  fetch(`https://api.github.com/repos/${CITIES_REPO}/contents/regions`).then(r => r.ok ? r.json() : Promise.reject("regions " + r.status))
+  fetch(`https://api.github.com/repos/${CITIES_REPO}/contents/regions?ref=main`)  /* 223: 기본 가지(daejeon-setup)에는 regions 가 없어 404 → 운영 가지 main 을 읽음 */.then(r => r.ok ? r.json() : Promise.reject("regions " + r.status))
     .then(list => Promise.all(list.filter(f => /\.json$/.test(f.name) && !f.name.startsWith("_")).map(f => fetch(CITIES_RAW + "regions/" + f.name, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null))))
     .then(async rs => {
       const rows = [];
