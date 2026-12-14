@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>아이랑 관리자</title>
+<title>효숲 관리자</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#4B5BF0">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="아이랑 관리자">
+<meta name="apple-mobile-web-app-title" content="효숲 관리자">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
 <style>
@@ -620,7 +620,7 @@ function render() {
   if (!DATA) { const c = ls.get(CACHE); if (c) { try { DATA = JSON.parse(c); } catch (e) {} } if (DATA && !busy && !snapTried && CITIES.some(x => (DATA.city[x.k] || {}).err)) setTimeout(loadSnap, 30); if (!DATA && !busy && !snapTried) { loadSnap().then(() => { if (!DATA && !busy) loadAll(); }); } else if (!DATA && !busy) { loadAll(); } else if (DATA && !busy && Date.now() - DATA.at > 20 * 60e3 && !snapTried) setTimeout(() => loadSnap().then(() => { if (DATA && Date.now() - DATA.at > 40 * 60e3 && !busy) loadAll(); }), 50); }
   pcWas = isPC(); return renderPC();   // PC·휴대폰 같은 화면 구성 (휴대폰은 위쪽 버튼·한 줄 배치)
   $app.className = "wrap"; pcWas = false;
-  const head = `<header><div class="logo">아</div><div><h1>아이랑 관리자</h1><div class="sub">대전 ${CITIES.length}개 구 ${DATA ? "· " + new Date(DATA.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) + " 기준" : ""}</div></div><div class="sp"></div>
+  const head = `<header><div class="logo">효</div><div><h1>효숲 관리자</h1><div class="sub">대전 ${CITIES.length}개 구 ${DATA ? "· " + new Date(DATA.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) + " 기준" : ""}</div></div><div class="sp"></div>
     <button class="btn" onclick="loadAll()" ${busy ? "disabled" : ""}>${busy ? "불러오는 중 " + prog + "/" + CITIES.length : "↻ 새로고침"}</button>
     <button class="btn soft" onclick="lock()">잠그기</button></header>
     ${busy ? `<div class="progress"><i style="width:${Math.round(prog / CITIES.length * 100)}%"></i></div>` : ""}
@@ -683,7 +683,7 @@ function viewAds() {
     <h2>광고 관리</h2>
     <div class="card note">
       지금 광고는 앱 7곳에 같은 내용으로 들어 있어요. 광고를 바꾸거나 새로 넣을 땐 Claude에게 말해 주세요.<br>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn soft" href="mailto:leejunsik22-gif.lee@gmail.com?subject=${encodeURIComponent("[아이랑] 광고 문의")}">광고 문의 메일 양식</a></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn soft" href="mailto:leejunsik22-gif.lee@gmail.com?subject=${encodeURIComponent("[효숲] 광고 문의")}">광고 문의 메일 양식</a></div>
       <p style="margin:12px 0 0">광고는 앱에서 항상 <span class="pill p-ad">광고</span> 표시가 붙어요. 사람 수·누른 횟수만 세고, 누가 눌렀는지는 모아지지 않아요.</p>
     </div>`;
 }
@@ -716,7 +716,7 @@ function periodBox() {
   const btn = (k, l) => `<button class="${PD.k === k ? "on" : ""}" onclick="setPD('k','${k}')">${l}</button>`;
   return `<div class="card pd"><div class="pdhead"><div class="seg">${btn("7", "일주일")}${btn("30", "한 달")}${btn("90", "3개월")}${btn("all", "처음부터")}${btn("c", "지정")}</div>
       <div class="pddate"><input type="date" min="${LAUNCH}" max="${today}" value="${PD.k === "c" ? PD.from || a : a}" onchange="setPD('from',this.value)"> ~ <input type="date" min="${LAUNCH}" max="${today}" value="${PD.k === "c" ? PD.to || b : b}" onchange="setPD('to',this.value)"></div></div>
-    <div class="sub" style="margin:6px 0 10px">${a.slice(5).replace("-", "/")} ~ ${b.slice(5).replace("-", "/")} · ${ds.length}일${a === LAUNCH ? " (아이랑 시작 10/1부터)" : ""}</div>
+    <div class="sub" style="margin:6px 0 10px">${a.slice(5).replace("-", "/")} ~ ${b.slice(5).replace("-", "/")} · ${ds.length}일${a === LAUNCH ? " (효숲 시작 10/1부터)" : ""}</div>
     <div class="grid kpis">${kpi("누적 방문 (하루 1번씩 셈)", V, "명")}${kpi("처음 온 사람", N, "명")}${kpi("하루 평균", Math.round(V / Math.max(1, ds.length)), "명")}${kpi("광고 누름", A, "회")}</div>
     <div class="rbars" style="height:150px;margin-top:12px">${g.map((x, i) => `<div title="${barTitle(x)}"><em>${ds.length <= 31 ? (barSum(x) || "") : ""}</em>${stackBars(x, mx, 120)}<small>${i % step === 0 || i === ds.length - 1 ? x.l : "&nbsp;"}</small></div>`).join("")}</div>
     <div class="lg">${SIDO_LIST.map(x => `<span><i style="background:${SIDO_COLOR[x]}"></i>${x} ${fmt(sid(x))}</span>`).join("")}</div>
@@ -766,9 +766,9 @@ function viewApps() {
   const v = (DATA.city[c.k] || {}).hits || []; const today = (v.find(x => x.path === "방문-하루") || { stats: [] }).stats.slice(-1)[0];
   return `<div class="card apps-pick">${SIDO_LIST.map(group).join("")}</div>
     <div class="apps">
-      <div class="phone"><iframe id="appframe" src="${appUrl()}" title="아이랑 ${c.name}"></iframe></div>
+      <div class="phone"><iframe id="appframe" src="${appUrl()}" title="효숲 ${c.name}"></iframe></div>
       <div class="apps-side">
-        <div class="card"><h2 style="margin:0 0 4px">아이랑 ${c.name} <span class="sub">${appSido}</span></h2>
+        <div class="card"><h2 style="margin:0 0 4px">효숲 ${c.name} <span class="sub">${appSido}</span></h2>
           <div class="sub">${c.site.replace("https://", "")} · 오늘 방문 ${today ? today.daily : 0}명</div>
           <div class="routes">${ROUTES.map(([r, l]) => `<button class="rt ${appRoute === r ? "on" : ""}" data-r="${r}" onclick="pickRoute('${r}')">${l}</button>`).join("")}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
@@ -795,10 +795,10 @@ function viewOne() {
   return `<div class="grid kpis">${kpi("오늘 방문한 사람 · 전체", sum("today"), "명", sum("yest"))}${kpi("최근 7일 방문 · 전체", sum("w7"), "명")}${kpi("광고 누름 · 30일", adAll, "회")}${kpi("수집 이상", bad, "곳")}</div>
     <div class="card apps-pick">${SIDO_LIST.map(group).join("")}<p class="legend" style="margin:0">숫자는 오늘 방문한 사람, 점은 수집 상태(초록 정상 · 노랑 늦음 · 빨강 멈춤)</p></div>
     <div class="apps">
-      <div><div class="phone"><iframe id="appframe" src="${appUrl()}" title="아이랑 ${c.name}"></iframe></div>
+      <div><div class="phone"><iframe id="appframe" src="${appUrl()}" title="효숲 ${c.name}"></iframe></div>
         <div class="routes" style="justify-content:center">${ROUTES.map(([r, l]) => `<button class="rt ${appRoute === r ? "on" : ""}" data-r="${r}" onclick="pickRoute('${r}')">${l}</button>`).join("")}</div></div>
       <div class="apps-side">
-        <div class="card"><div class="city-head"><h2 style="margin:0">아이랑 ${c.name}</h2><span class="sub">${sidoOf(c)} · ${c.site.replace("https://", "")}</span><div class="sp"></div>
+        <div class="card"><div class="city-head"><h2 style="margin:0">효숲 ${c.name}</h2><span class="sub">${sidoOf(c)} · ${c.site.replace("https://", "")}</span><div class="sp"></div>
           <a class="btn soft" href="${appUrl()}" target="_blank" rel="noopener">새 창 ↗</a></div>
           ${s.err ? `<div class="pill p-bad">${esc(s.err)}</div>` : `<div class="mini"><div><span class="k">오늘 사람</span><b>${fmt(s.today)}</b></div><div><span class="k">어제</span><b>${fmt(s.yest)}</b></div><div><span class="k">새로 · 다시</span><b>${fmt(s.newT)}·${fmt(s.retT)}</b></div><div><span class="k">7일</span><b>${fmt(s.w7)}</b></div></div>
           ${bars(s.week)}`}
@@ -820,7 +820,7 @@ function viewLog() {
 }
 function viewLinks() {
   const L = (ic, t, s, u) => `<a class="card" href="${u}" target="_blank" rel="noopener"><span class="ic">${ic}</span><span><b>${t}</b><br><span class="sub">${s}</span></span></a>`;
-  return `<h2 style="margin-top:4px">앱</h2><div class="grid links">${CITIES.map(c => L("📱", "아이랑 " + c.name, c.site.replace("https://", ""), c.site)).join("")}</div>
+  return `<h2 style="margin-top:4px">앱</h2><div class="grid links">${CITIES.map(c => L("📱", "효숲 " + c.name, c.site.replace("https://", ""), c.site)).join("")}</div>
     <h2>홍보</h2><div class="grid links">
     
     ${L("📅", "Metricool", "인스타 예약·게시 관리", "https://app.metricool.com/planner")}
@@ -918,7 +918,7 @@ function pcTable(limit) {
 function pcPhone(h = 600) {
   const c = CITIES.find(x => x.k === appCity) || CITIES[0];
   return `<div class="pcard phonebox"><div class="hd"><h3>앱 보기 · ${c.name}</h3><span class="sp"></span><a class="lnk" href="${appUrl()}" target="_blank" rel="noopener">새 창 ↗</a></div>
-    <div class="pphone" style="height:${h}px"><iframe id="appframe" src="${appUrl()}" title="아이랑 ${c.name}" style="width:390px;height:${Math.round((h - 20) * 390 / 280)}px;transform:scale(${280 / 390});transform-origin:0 0;border-radius:43px"></iframe></div>
+    <div class="pphone" style="height:${h}px"><iframe id="appframe" src="${appUrl()}" title="효숲 ${c.name}" style="width:390px;height:${Math.round((h - 20) * 390 / 280)}px;transform:scale(${280 / 390});transform-origin:0 0;border-radius:43px"></iframe></div>
     <div class="pchips">${ROUTES.map(([r, l]) => `<button class="rt ${appRoute === r ? "on" : ""}" data-r="${r}" onclick="pickRoute('${r}')">${l}</button>`).join("")}</div>
     <p class="sub" style="margin:8px 0 0;text-align:center">여기서 연 앱은 방문 수에 안 세요</p></div>`;
 }
@@ -963,9 +963,9 @@ function mApps() {   // 휴대폰: 도시 고르기 + 앱 화면을 화면 폭 �
   const c = CITIES.find(x => x.k === appCity) || CITIES[0], s = cityStats(c);
   const chip = x => `<button class="chip ${x.k === c.k ? "on" : ""}" onclick="pcSet('city','${x.k}')">${x.name}</button>`;
   return `<div class="pcard">${SIDO_LIST.map((sd, i) => `<div class="grp"${i ? ' style="margin-top:8px"' : ""}><b>${sd}</b>${CITIES.filter(x => sidoOf(x) === sd).map(chip).join("")}</div>`).join("")}</div>
-    <div class="pcard" style="margin-top:12px"><div class="hd"><h3>아이랑 ${c.name}</h3><span class="sub">오늘 ${fmt(s.today)} · 7일 ${fmt(s.w7)}</span><span class="sp"></span><a class="lnk" href="${appUrl()}" target="_blank" rel="noopener">새 창 ↗</a></div>
+    <div class="pcard" style="margin-top:12px"><div class="hd"><h3>효숲 ${c.name}</h3><span class="sub">오늘 ${fmt(s.today)} · 7일 ${fmt(s.w7)}</span><span class="sp"></span><a class="lnk" href="${appUrl()}" target="_blank" rel="noopener">새 창 ↗</a></div>
       <div class="pchips" style="justify-content:flex-start;margin:0 0 10px">${ROUTES.map(([r, l]) => `<button class="rt ${appRoute === r ? "on" : ""}" data-r="${r}" onclick="pickRoute('${r}')">${l}</button>`).join("")}</div>
-      <div class="mframe"><iframe id="appframe" src="${appUrl()}" title="아이랑 ${c.name}"></iframe></div>
+      <div class="mframe"><iframe id="appframe" src="${appUrl()}" title="효숲 ${c.name}"></iframe></div>
       <p class="sub" style="margin:8px 0 0">여기서 연 앱은 방문 수에 안 세요</p></div>`;
 }
 function mData() {   // 휴대폰: 수집 상태를 도시 카드로
@@ -1080,7 +1080,7 @@ function reportPanel() {   // 운영 보고서(주간 요약) — 실제 값만,
   const m = MON && !MON.none ? MON.summary : null;
   const v = x => x == null ? "—" : fmt(x);
   const d = new Date(), ymd = d.toISOString().slice(0, 10);
-  const text = `[아이랑 대전 운영 보고 ${ymd}]\n방문: 오늘 ${v(today)}명 · 7일 ${v(w7)}명 (GoatCounter)\n자동 작업(7일): 성공 ${v(ok7)} · 실패 ${v(bad7)} (GitHub Actions)\n검문: 공개 ${v(pub)} · 보류 ${v(hold)} · 검사 실패 ${v(fail)} (파일, 5구 합)\n재검증 대기: ${v(pend)}건\n감시: 장애 ${m ? m["장애"] : "—"} · 검증 필요 ${m ? m["검증 필요"] : "—"} · 공개 보류 ${m ? m["공개 보류"] : "—"} · 복구 7일 ${m ? m["복구 완료(7일)"] : "—"}${MON && MON.none ? " (감시 미적용)" : ""}\n`;
+  const text = `[효숲 대전 운영 보고 ${ymd}]\n방문: 오늘 ${v(today)}명 · 7일 ${v(w7)}명 (GoatCounter)\n자동 작업(7일): 성공 ${v(ok7)} · 실패 ${v(bad7)} (GitHub Actions)\n검문: 공개 ${v(pub)} · 보류 ${v(hold)} · 검사 실패 ${v(fail)} (파일, 5구 합)\n재검증 대기: ${v(pend)}건\n감시: 장애 ${m ? m["장애"] : "—"} · 검증 필요 ${m ? m["검증 필요"] : "—"} · 공개 보류 ${m ? m["공개 보류"] : "—"} · 복구 7일 ${m ? m["복구 완료(7일)"] : "—"}${MON && MON.none ? " (감시 미적용)" : ""}\n`;
   return `<div class="pcard" style="margin-bottom:14px"><div class="hd"><h3>운영 보고서(주간 요약)</h3>${LIVE}<span class="sp"></span><span class="sub">실제 값만 · 못 읽은 것은 '—'</span></div>
     <div class="board"><div class="bcard"><div class="k">방문 7일</div><div class="v">${v(w7)}</div><div class="bl">오늘 ${v(today)}명</div></div><div class="bcard"><div class="k">자동 작업 7일</div><div class="v" style="color:${bad7 ? "var(--warn-c)" : "var(--ok-c)"}">${v(ok7)}<small style="font-size:13px;color:var(--muted)"> 성공</small></div><div class="bl">실패 ${v(bad7)}</div></div><div class="bcard"><div class="k">검문(파일)</div><div class="v">${v(pub)}<small style="font-size:13px;color:var(--muted)"> 공개</small></div><div class="bl">보류 ${v(hold)} · 실패 ${v(fail)}</div></div><div class="bcard"><div class="k">재검증 대기</div><div class="v" style="color:${pend ? "var(--warn-c)" : "var(--ok-c)"}">${v(pend)}</div><div class="bl">${m ? `장애 ${m["장애"]} · 검증 필요 ${m["검증 필요"]}` : "감시 —"}</div></div></div>
     <textarea readonly style="width:100%;min-height:150px;margin-top:10px;font:13px/1.6 ui-monospace,monospace;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--ivory-2);color:var(--ink)">${esc(text)}</textarea>
@@ -1272,7 +1272,7 @@ function renderPC() {
     <li><b>그림</b> (나중에 해도 돼요): GPT에 한 장씩 <b>1200×500</b> — 동화풍 3D, 엄마·아이 뒷모습, 글자 없이</li>
     <li>미리보기를 보고 <b>"올려"</b> 하면 앱·입구·관리자·관제에 한꺼번에 들어가요.</li></ol>
     <div class="row2"><a class="btn soft" href="https://github.com/leejunsik22-gif/airang-cities/actions/workflows/newcity.yml" target="_blank" rel="noopener">첫 수집 기록 ↗</a><a class="btn soft" href="https://github.com/leejunsik22-gif/airang-cities/blob/main/app/cities.json" target="_blank" rel="noopener">도시 설정 파일 ↗</a></div>
-    <h3 style="margin-top:18px">지금 상태</h3><p class="sub">운영: 대전 5개 구 · 후보(비공개 설정만): 대구·부산·제주·충북·인천·광주·울산·세종 — 공개는 대표 계정의 publish-city '승인' 입력 뒤에만<br><b>서울·경기는 아이랑 대상이 아니에요</b>(tools/safety_policy.json — 검문이 공개를 거부)</p></div>`;
+    <h3 style="margin-top:18px">지금 상태</h3><p class="sub">운영: 대전 5개 구 · 후보(비공개 설정만): 대구·부산·제주·충북·인천·광주·울산·세종 — 공개는 대표 계정의 publish-city '승인' 입력 뒤에만<br><b>서울·경기는 효숲 대상이 아니에요</b>(tools/safety_policy.json — 검문이 공개를 거부)</p></div>`;
   else if (pcTab === "settings") body = viewLinks();
   else if (pcTab === "verify") body = verifyPanel();
   else if (pcTab === "hold") body = holdPanel();
@@ -1282,7 +1282,7 @@ function renderPC() {
   $app.className = "pcwrap" + (M ? " m" : "");
   if (M) {
     const mnav = PC_NAV.filter(x => x[0] !== "sep").map(([k, ic, l]) => `<button class="${pcTab === k ? "on" : ""}" onclick="pcGo('${k}')">${ic} ${M_SHORT[l] || l}${k === "data" && bad ? ` <b class="nb">${bad}</b>` : ""}</button>`).join("");
-    $app.innerHTML = aband() + `<div class="mtop"><div class="logo">아</div><div style="flex:1;min-width:0"><b>아이랑 관리자</b><div class="sub">${when} 기준${busy ? ` · 불러오는 중 ${prog}/${CITIES.length}` : ""}</div></div>
+    $app.innerHTML = aband() + `<div class="mtop"><div class="logo">효</div><div style="flex:1;min-width:0"><b>효숲 관리자</b><div class="sub">${when} 기준${busy ? ` · 불러오는 중 ${prog}/${CITIES.length}` : ""}</div></div>
       <button class="btn soft sm" onclick="refreshAll()" ${busy ? "disabled" : ""}>↻</button><button class="btn soft sm" onclick="lock()">잠금</button></div>
       <nav class="mnav">${mnav}</nav>${busy ? `<div class="progress"><i style="width:${Math.round(prog / CITIES.length * 100)}%"></i></div>` : ""}${DEMO ? `<div class="demo">시안 화면이에요. 숫자는 예시예요.</div>` : ""}
       <main class="mmain"><h1 class="mh1">${title}</h1>${body}</main>`;
@@ -1290,7 +1290,7 @@ function renderPC() {
     return;
   }
   $app.className = "pcwrap";
-  $app.innerHTML = `<div class="pc"><aside class="pside"><div class="pbrand"><div class="logo">아</div><div><b>아이랑 관리자</b><small>PC · 운영 관리</small></div></div>${nav}${pcConn()}</aside><main class="pmain">${aband()}${top}${body}</main></div>`;
+  $app.innerHTML = `<div class="pc"><aside class="pside"><div class="pbrand"><div class="logo">효</div><div><b>효숲 관리자</b><small>PC · 운영 관리</small></div></div>${nav}${pcConn()}</aside><main class="pmain">${aband()}${top}${body}</main></div>`;
 }
 function pcSeg() { return `<div class="seg">${[["all", "전체 " + CITIES.length], ...SIDO_LIST.map(x => [x, x + " " + CITIES.filter(c => sidoOf(c) === x).length])].map(([k, l]) => `<button class="${pcSido === k ? "on" : ""}" onclick="pcSet('sido','${k}')">${l}</button>`).join("")}</div>`; }
 let pcWas = null;
@@ -1298,7 +1298,7 @@ window.addEventListener("resize", () => { const w = isPC(); if (w !== pcWas) { p
 
 // ───── 로그인 ─────
 function viewSetup() {
-  $app.innerHTML = `<div class="login card"><div class="logo" style="margin-bottom:12px">아</div><h1>아이랑 관리자</h1>
+  $app.innerHTML = `<div class="login card"><div class="logo" style="margin-bottom:12px">효</div><h1>효숲 관리자</h1>
     <p class="note">GoatCounter API 키를 한 번 넣어 주세요. 키는 비밀번호로 잠가서 이 브라우저에만 저장되고, 서버로 보내지 않아요.<br><b>권한은 "Stats(통계 읽기)"만 있는 키</b>를 쓰세요. 만드는 곳: <a href="https://hyoforest-daejeon.goatcounter.com/user/api" target="_blank" rel="noopener">GoatCounter → API 토큰</a></p>
     <input id="k" type="password" autocomplete="off" placeholder="API 키 붙여 넣기">
     <div class="k">관리자 비밀번호 (숫자 6자리 이상, 또는 글자 8자 이상)</div>
@@ -1314,7 +1314,7 @@ async function saveKey() {
   await vaultSeal(k, a); SESS = k; unlocked = true; DATA = null; ls.del(CACHE); touchIdle(); render();
 }
 function viewPin() {
-  $app.innerHTML = `<div class="login card"><div class="logo" style="margin-bottom:12px">아</div><h1>아이랑 관리자</h1><p class="note">비밀번호를 넣어 주세요.</p>
+  $app.innerHTML = `<div class="login card"><div class="logo" style="margin-bottom:12px">효</div><h1>효숲 관리자</h1><p class="note">비밀번호를 넣어 주세요.</p>
     <input id="pin" type="password" autocomplete="current-password" placeholder="비밀번호" autofocus><button class="btn" style="width:100%;justify-content:center;height:46px;margin-top:8px" onclick="unlockNow()">열기</button>
     <div id="msg" class="note" style="color:var(--coral-ink)"></div>
     <button class="btn soft" style="margin-top:6px" onclick="forget()">비밀번호를 잊었어요 (키 지우고 다시 등록)</button></div>`;
