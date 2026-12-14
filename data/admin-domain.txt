@@ -1,0 +1,7 @@
+== 1. Pages 프로젝트에 주소 붙이기 (이미 있으면 그대로)
+{"success":true,"errors":[],"status":"initializing"}
+== 2. DNS(CNAME) — hyoforest.com 영역에 없을 때만 만듦
+{"success":true,"errors":[]}
+== 3. 상태 (인증서 발급에 몇 분 걸릴 수 있음)
+{"status":"pending","verification":"pending","validation":"pending"}
+주소 응답: 522 
