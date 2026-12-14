@@ -1,0 +1,9 @@
+== 2026-12-14T07:14:58Z action=check
+zone 찾음: 예
+== DNS 기록 (종류·이름만, MX/TXT 는 내용 앞부분)
+CNAME	admin.hyoforest.com	-
+CNAME	hyoforest.com	-
+== Email Routing 상태
+{"success":false,"errors":["Authentication error"],"enabled":null,"status":null}
+== 받는 주소 목록(인증 여부)
+{"success":false,"errors":["Authentication error"],"list":[]}
