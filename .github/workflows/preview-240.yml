@@ -1,32 +1,31 @@
-name: preview-233 (효숲 처음 쓰는 방법·FAQ 시험 주소 — 운영과 분리)
-# 233 (대표 지시 2026-12-14 17:54 · 피트 권고): airang-cities fix-233-guide 를 기존 시험 프로젝트에 올려 갤럭시 확인. 운영과 분리.
-# 233b: 카드 위치를 메뉴 아래로 바꾼 판 다시 올림.
+name: preview-240 (효숲 구 바꾸기 시험 주소 — 운영·233 시험 주소와 분리)
+# 240 (대표 승인 2026-12-15 14:24 · 피트 권고 A안): fix-240-gu-switch 를 시험 프로젝트의 별도 미리보기 갈래(g240)에 올림 — 233 시험 화면(main)은 그대로.
 # 운영 airang-daejeon-all 은 건드리지 않음. 되돌리기 = 이 가지를 지우거나 다른 시험판을 다시 올림.
 on:
   push:
-    branches: [preview-233]
-    paths: [".github/workflows/preview-233.yml"]
+    branches: [preview-240]
+    paths: [".github/workflows/preview-240.yml"]
 permissions:
   contents: read
 jobs:
   preview:
-    if: github.ref == 'refs/heads/preview-233'
+    if: github.ref == 'refs/heads/preview-240'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ec2068662f417d156ec0ebeda41a396e
       PROJ: airang-hosp-preview
       GUS: "djdonggu djjunggu djseogu yuseong daedeok"
-      REF: fix-233-guide
+      REF: fix-240-gu-switch
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: "20" }
       - run: npm i -g wrangler@3 >/dev/null 2>&1
       - uses: actions/checkout@v4
-        with: { repository: leejunsik22-gif/airang-cities, ref: fix-233-guide, path: src }
+        with: { repository: leejunsik22-gif/airang-cities, ref: fix-240-gu-switch, path: src }
       - uses: actions/checkout@v4
         with: { repository: leejunsik22-gif/airang-cities, ref: main, path: live, sparse-checkout: data }
-      - name: 화면 빌드 (fix-233-guide) + 운영 자료
+      - name: 화면 빌드 (fix-240-gu-switch) + 운영 자료
         run: |
           cd src && echo "시험 원본: airang-cities $REF $(git rev-parse --short HEAD)" && cd ..
           args="--city entry"; for g in $GUS; do args="$args --city $g"; done
@@ -39,22 +38,20 @@ jobs:
             sed -i "s#\"https://raw.githubusercontent.com/\" + REPO + \"/main/data/$g/\"#\"./data/\"#" $f
             sed -i 's#<script data-goatcounter=[^>]*></script>##' $f
             sed -i 's#const GC_EP = "https://[^"]*";#const GC_EP = "";#' $f
-            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 233 처음 쓰는 방법·FAQ</div>@' $f
+            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 240 구 바꾸기</div>@' $f
             grep -q '"./data/"' $f || { echo "::error::$g 자료 주소 바꾸기 실패"; exit 1; }
           done
           echo "글꼴 파일 $(ls site/fonts/files | wc -l)개, $(du -sh site/fonts | cut -f1)"
       - name: 시험 주소에 올리기 (기존 시험 프로젝트)
-        run: wrangler pages deploy site --project-name "$PROJ" --branch main --commit-dirty=true 2>&1 | tail -3
+        run: wrangler pages deploy site --project-name "$PROJ" --branch g240 --commit-dirty=true 2>&1 | tail -3
       - name: 실제 시험 주소에서 확인
         run: |
-          B=https://$PROJ.pages.dev; sleep 20; ok=0; bad=0
+          B=https://g240.$PROJ.pages.dev; sleep 20; ok=0; bad=0
           chk() { if [ "$2" = "$3" ]; then echo "통과 | $1 ($2)"; ok=$((ok+1)); else echo "실패 | $1 (기대 $3, 실제 $2)"; bad=$((bad+1)); fi; }
           for g in $GUS; do
             P=$(curl -s $B/$g/)
             chk "$g 화면 열림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/)" 200
-            chk "$g 처음 쓰는 방법 카드" "$(echo "$P" | grep -c 'function homeGuide()' || true)" 1
-            chk "$g 자주 묻는 질문" "$(echo "$P" | grep -c 'function FAQ_ITEMS()' || true)" 1
-            chk "$g 버전 1.1.0" "$(echo "$P" | grep -c 'const APP_VER = "1.1.0"' || true)" 1
-            chk "$g 테스트 단계 문구 없음" "$(echo "$P" | grep -c '지금은 테스트 단계라' || true)" 0
+            chk "$g 구 바꾸기 함수" "$(echo "$P" | grep -c 'function cityPick()' || true)" 1
+            chk "$g 시험 표시 띠" "$(echo "$P" | grep -c '240 구 바꾸기' || true)" 1
           done
           echo "통과 $ok · 실패 $bad"; test $bad = 0
