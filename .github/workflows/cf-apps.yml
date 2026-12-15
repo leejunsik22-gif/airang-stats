@@ -48,6 +48,7 @@ jobs:
           mv deployed/source_main_sha.txt.new deployed/source_main_sha.txt 2>/dev/null || true
           python3 src-cities/app/seo.py --out all --data src-cities/data   # 검색용 페이지 (<도시>/guide/…, sitemap.xml, robots.txt)
           python3 allsite/make_all.py all src-cities/app/cities.json allsite/worker.js src-cities/functions
+          cp allsite/root/*.html all/ 2>/dev/null || true   # 237(대표 결정 2026-12-14 20:37 ③ 검색 등록): 맨 위 경로 확인 파일(네이버 서치어드바이저 소유 확인)
           # 2026-11-09 문의하기 운영 공개(대표 승인): 운영 전용 저장소 D1 airang-inquiry(시험용 airang-inquiry-test 와 분리) 연결
           #  - 운영 사이트에 화면에서 넣은 일반 변수가 있으면 wrangler.toml 이 덮어 지우므로 배포 중단(비밀 Secret 은 영향 없음)
           #  - 호환 날짜·옵션은 지금 운영 값을 그대로 씀
