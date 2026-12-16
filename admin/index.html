@@ -434,7 +434,7 @@ const gcSite = c => "https://" + c.k + "-edu-app.goatcounter.com";
 // 수집 파일과 '늦음' 기준(시간)
 /* 248: 대전판은 학교 일정·급식·학원만 공개 수집. 그 밖의 파일(유치원·행사·채용·날씨·동네 할인)은 공개 제외라 파일이 없음 → "파일 없음"을 이상으로 세지 않음 */
 const CORE = new Set(["latest", "meals", "academies"]);
-const skipF = (k, v) => v === null && !CORE.has(k);
+const skipF = (k, v, fr) => v === null && !CORE.has(k) && !((fr && fr._pub) || []).includes(k);   /* 248(피트 보완): _status.json 에서 공개(published)로 바뀐 자료는 자동으로 다시 감시 */
 const FILES = [["latest", "학교 일정", 36], ["meals", "급식", 36], ["kinder", "유치원", 36], ["events", "행사", 36], ["jobs", "채용", 36], ["weather", "날씨", 9], ["academies", "학원", 24 * 8], ["deals", "동네 할인", 36]];
 // 2026-10-30부터 7개 도시 모두 매일 받음 (airang-cities)
 const WEEKLY = {};
@@ -540,6 +540,7 @@ async function loadFresh(c) {
     }
     catch (e) { r[f] = null; }
   }));
+  try { const st = await (await fetch(c.raw + "_status.json", { cache: "no-cache" })).json(); r._pub = Object.entries(st.files || {}).filter(([, v]) => v && v.published).map(([n]) => n.replace(/\.json$/, "")); } catch (e) { r._pub = []; }   /* 248 */
   return r;
 }
 async function loadAds() {
@@ -611,7 +612,7 @@ function freshLevel(v, hours) {
 }
 function cityHealth(c) {
   const f = (DATA && DATA.fresh && DATA.fresh[c.k]) || {}; let worst = "ok";   // 잠금 직후 DATA 비어 있을 때 보호
-  for (const [k, , hrs] of FILES) { if (skipF(k, f[k])) continue; const [lv] = freshLevel(f[k], hrsOf(c, k, hrs)); if (lv === "bad") worst = "bad"; else if (lv === "warn" && worst === "ok") worst = "warn"; }
+  for (const [k, , hrs] of FILES) { if (skipF(k, f[k], f)) continue; const [lv] = freshLevel(f[k], hrsOf(c, k, hrs)); if (lv === "bad") worst = "bad"; else if (lv === "warn" && worst === "ok") worst = "warn"; }
   return worst;
 }
 
@@ -742,7 +743,7 @@ function viewTraffic() {
     <div class="grid cities">${S.filter(([c]) => sidoOf(c) === refSido).sort((a, b) => b[1].w7 - a[1].w7).map(([c, s]) => `<div class="card"><h3>${c.name} <span class="sub">7일 ${fmt(s.w7)}명</span></h3><div style="margin-top:6px">${bl(s.refs, 5)}</div></div>`).join("")}</div>`;
 }
 function viewData() {
-  const cell = (c, f, hrs) => { const v = (DATA.fresh[c.k] || {})[f]; if (skipF(f, v)) return `<td><span class="sub">${f === "deals" ? "준비 중" : "공개 안 함"}</span></td>`; const [lv, l] = freshLevel(v, hrsOf(c, f, hrs)); return `<td><span class="pill p-${lv}" title="${esc(v || "")}">${l}</span></td>`; };
+  const cell = (c, f, hrs) => { const v = (DATA.fresh[c.k] || {})[f]; if (skipF(f, v, DATA.fresh[c.k])) return `<td><span class="sub">${f === "deals" ? "준비 중" : "공개 안 함"}</span></td>`; const [lv, l] = freshLevel(v, hrsOf(c, f, hrs)); return `<td><span class="pill p-${lv}" title="${esc(v || "")}">${l}</span></td>`; };
   return `<div class="card tbl"><table><tr><th>도시</th>${FILES.map(([, n]) => `<th>${n}</th>`).join("")}</tr>
     ${CITIES.map(c => `<tr><td><b>${c.name}</b></td>${FILES.map(([f, , h]) => cell(c, f, h)).join("")}</tr>`).join("")}</table></div>
     <p class="legend">마지막으로 받아 온 시간이에요. <span class="pill p-ok">초록</span> 정상 · <span class="pill p-warn">노랑</span> 늦음 · <span class="pill p-bad">빨강</span> 멈춤(기준의 2배 넘게 안 바뀜). 기준: 날씨 9시간, 학원 8일, 유치원(용인·수원은 매주 월요일 수집) 8일, 나머지 하루 반.</p>
@@ -766,7 +767,7 @@ function viewApps() {
   const f = DATA.fresh[c.k] || {};
   const chip = x => `<button class="chip ${x.k === c.k ? "on" : ""}" onclick="pickApp('${x.k}')">${x.name}</button>`;
   const group = s => `<div class="grp"><b>${s}</b>${CITIES.filter(x => sidoOf(x) === s).map(chip).join("")}</div>`;
-  const fr = FILES.filter(([k]) => !skipF(k, f[k])).map(([k, n, h]) => { const [lv, l] = freshLevel(f[k], hrsOf(c, k, h)); return `<div class="frow"><span>${n}</span><span class="pill p-${lv}">${l}</span></div>`; }).join("");
+  const fr = FILES.filter(([k]) => !skipF(k, f[k], f)).map(([k, n, h]) => { const [lv, l] = freshLevel(f[k], hrsOf(c, k, h)); return `<div class="frow"><span>${n}</span><span class="pill p-${lv}">${l}</span></div>`; }).join("");
   const v = (DATA.city[c.k] || {}).hits || []; const today = (v.find(x => x.path === "방문-하루") || { stats: [] }).stats.slice(-1)[0];
   return `<div class="card apps-pick">${SIDO_LIST.map(group).join("")}</div>
     <div class="apps">
@@ -792,7 +793,7 @@ function viewOne() {
   const c = CITIES.find(x => x.k === appCity) || CITIES[0], s = cityStats(c), f = DATA.fresh[c.k] || {};
   const chip = ([x, st]) => { const hl = cityHealth(x); return `<button class="chip ${x.k === c.k ? "on" : ""}" onclick="pickApp('${x.k}')"><span class="dot ${hl === "ok" ? "" : hl}"></span>${x.name} <small>${fmt(st.today)}</small></button>`; };
   const group = g => `<div class="grp"><b>${g}</b>${S.filter(([x]) => sidoOf(x) === g).map(chip).join("")}</div>`;
-  const fr = FILES.filter(([k]) => !skipF(k, f[k])).map(([k, n, h]) => { const [lv, l] = freshLevel(f[k], hrsOf(c, k, h)); return `<div class="frow"><span>${n}</span><span class="pill p-${lv}">${l}</span></div>`; }).join("");
+  const fr = FILES.filter(([k]) => !skipF(k, f[k], f)).map(([k, n, h]) => { const [lv, l] = freshLevel(f[k], hrsOf(c, k, h)); return `<div class="frow"><span>${n}</span><span class="pill p-${lv}">${l}</span></div>`; }).join("");
   const ev = s.ev.map(h => [EV_NAME[h.path] || h.path, h.count]).sort((a, b) => b[1] - a[1]);
   const ads = s.ad.map(h => [h.path.replace(/^광고-/, "").replace(/-(\w+)$/, (m, k) => " · " + (AD_KIND[k] || k)), h.count]).sort((a, b) => b[1] - a[1]);
   const more = [["home", "전체 도시 표"], ["ads", "광고 관리"], ["traffic", "유입·기능 전체"], ["data", "수집 표"], ["links", "바로가기·관제"]];
@@ -975,7 +976,7 @@ function mApps() {   // 휴대폰: 도시 고르기 + 앱 화면을 화면 폭 �
 function mData() {   // 휴대폰: 수집 상태를 도시 카드로
   return CITIES.map(c => { const f = DATA.fresh[c.k] || {}, hl = cityHealth(c);
     return `<div class="pcard mdata"><div class="hd"><i class="pdot ${hl === "ok" ? "ok" : hl === "warn" ? "wa" : "ba"}"></i><h3>${c.name}</h3><span class="tag ${tagCls(c)}">${sidoOf(c)}</span></div>
-      <div class="mpills">${FILES.map(([k, n, h]) => { const v = f[k]; if (skipF(k, v)) return `<span class="pill">${n} ${k === "deals" ? "준비 중" : "공개 안 함"}</span>`; const [lv, l] = freshLevel(v, hrsOf(c, k, h)); return `<span class="pill p-${lv}">${n} ${l}</span>`; }).join("")}</div></div>`; }).join("") +
+      <div class="mpills">${FILES.map(([k, n, h]) => { const v = f[k]; if (skipF(k, v, f)) return `<span class="pill">${n} ${k === "deals" ? "준비 중" : "공개 안 함"}</span>`; const [lv, l] = freshLevel(v, hrsOf(c, k, h)); return `<span class="pill p-${lv}">${n} ${l}</span>`; }).join("")}</div></div>`; }).join("") +
     `<p class="legend">초록 정상 · 노랑 늦음 · 빨강 멈춤. <a class="lnk" href="https://github.com/leejunsik22-gif/airang-cities/actions" target="_blank" rel="noopener">수집 기록 ↗</a></p>`;
 }
 // ───── 검문 현황 (tools/gate.py 가 만드는 _status.json · 오류·미확인·검증·승인 대기 중심) ─────
