@@ -1,5 +1,5 @@
 🌎 Deploying...
-✨ Deployment complete! Take a peek over at https://219c8047.airang-daejeon-all.pages.dev
+✨ Deployment complete! Take a peek over at https://22c78fd3.airang-daejeon-all.pages.dev
 앱 8곳 한 번에 올림
 IndexNow: 사이트맵 주소 326개 · 바뀐 것 326개 · 빠진 것 0개 → 보낼 것 326개
 ::warning::IndexNow 응답 403 — 기록은 저장하지 않음(다음 배포 때 다시 보냄)
