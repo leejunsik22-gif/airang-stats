@@ -1,4 +1,4 @@
 ✨ Uploading _headers
 🌎 Deploying...
-✨ Deployment complete! Take a peek over at https://1d200b8c.airang-daejeon-admin.pages.dev
+✨ Deployment complete! Take a peek over at https://a8fb61ac.airang-daejeon-admin.pages.dev
 pages.dev: 200 <title>효숲 관리자
