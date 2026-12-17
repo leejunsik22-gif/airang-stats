@@ -1,6 +1,8 @@
 🌎 Deploying...
-✨ Deployment complete! Take a peek over at https://f15bc237.airang-daejeon-all.pages.dev
+✨ Deployment complete! Take a peek over at https://19ea5270.airang-daejeon-all.pages.dev
 앱 8곳 한 번에 올림
+python3: can't open file '/home/runner/work/airang-stats/airang-stats/src-cities/tools/indexnow.py': [Errno 2] No such file or directory
+::warning::IndexNow 건너뜀
 임시 도메인 — 주소 연결 건너뜀: djdonggu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
 임시 도메인 — 주소 연결 건너뜀: djjunggu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
 임시 도메인 — 주소 연결 건너뜀: djseogu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
