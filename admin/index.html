@@ -334,6 +334,7 @@ a.lnk{min-width:44px;justify-content:center}.feedrow{min-height:44px}input[type=
 @media (min-width:700px){.aband{height:230px}}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .aband::after{background:linear-gradient(180deg,rgba(14,18,32,.85) 0,rgba(14,18,32,0) 34%,rgba(14,18,32,0) 55%,var(--ground) 100%)}:root:not([data-theme="light"]) .m .mtop b{color:#EEF1FA}}
 .logo{background:#FAF8F2 url(assets/logo-symbol.png) center/78% auto no-repeat!important;color:transparent!important;font-size:0!important;border:1px solid #E6E1D3}  /* 222: 효숲 로고(앱과 같은 그림) — 글자 '효'는 화면 읽기용으로 남김 */
+.tr254 .trt{width:100%;border-collapse:collapse;font-size:14px}.tr254 .trt th,.tr254 .trt td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.tr254 .trt th:first-child,.tr254 .trt td:first-child{text-align:left}.tr254 .trt tr.tot td{border-top:2px solid var(--line)}.tr254 .num.light{color:var(--muted);font-size:12.5px}.tr254 .scroll{overflow-x:auto}
 </style>
 </head>
 <body>
@@ -430,7 +431,7 @@ const CITIES = [   // airang-cities app/cities.json 과 같은 순서 (도시를
   { k: "yuseong", name: "유성", sido: "대전", site: "https://airang-daejeon-all.pages.dev/yuseong/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/yuseong/" },
   { k: "daedeok", name: "대덕", sido: "대전", site: "https://airang-daejeon-all.pages.dev/daedeok/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/daedeok/" },
 ];
-const gcSite = c => "https://" + c.k + "-edu-app.goatcounter.com";
+const gcSite = c => c.gc || "https://" + c.k + "-edu-app.goatcounter.com";   /* 254: 입구(hyoforest-daejeon) 사이트 */
 // 수집 파일과 '늦음' 기준(시간)
 /* 248: 대전판은 학교 일정·급식·학원만 공개 수집. 그 밖의 파일(유치원·행사·채용·날씨·동네 할인)은 공개 제외라 파일이 없음 → "파일 없음"을 이상으로 세지 않음 */
 const CORE = new Set(["latest", "meals", "academies"]);
@@ -527,6 +528,63 @@ async function loadCity(c) {
     out.refs = (((await refs).stats) || []).map(x => [x.name || "(직접 방문 · 앱)", x.count]);
   } catch (e) { out.err = String(e.message || e) === "Failed to fetch" ? "연결 실패: 이 브라우저가 통계 서버(goatcounter.com) 연결을 막고 있어요" : String(e.message || e); }
   return out;
+}
+/* 254: 유입 비교표 — 지역별(오늘·어제·7일·30일) + 유입 경로별(오늘·7일·30일). 기존 통계 열쇠·GoatCounter 만 씀(새 외부 연결 없음). 개인 식별 없음 */
+const ENTRY_SITE = { k: "entry", name: "입구", gc: "https://hyoforest-daejeon.goatcounter.com" };
+const TRKEY = "airang.admin.tr254";
+let TR = null, trBusy = false;
+try { const c = JSON.parse(localStorage.getItem(TRKEY) || "null"); if (c && Date.now() - c.at < 30 * 60e3) TR = c; } catch (e) {}
+async function loadTR(force) {
+  if (trBusy || DEMO) return; if (TR && !force && Date.now() - TR.at < 30 * 60e3) return;
+  trBusy = true; const out = { at: Date.now(), refs: {}, err: {}, entry: null };
+  const end = iso(new Date(Math.ceil(Date.now() / 3600e3) * 3600e3));
+  const P = { d1: kstMidnight(0), d7: kstMidnight(6), d30: kstMidnight(29) };
+  try {
+    for (const c of CITIES.concat([ENTRY_SITE])) {
+      out.refs[c.k] = {};
+      try {
+        for (const [p, st] of Object.entries(P)) out.refs[c.k][p] = (((await gc(c, "stats/toprefs", { start: iso(st), end, limit: 100 })).stats) || []).map(x => [x.name || "", x.count || 0]);
+        if (c.k === "entry") out.entry = (await gc(c, "stats/hits", { start: iso(kstMidnight(30)), end, limit: 100 })).hits || [];
+      } catch (e) { out.err[c.k] = String(e.message || e); delete out.refs[c.k]; }
+    }
+    out.at = Date.now(); TR = out; try { localStorage.setItem(TRKEY, JSON.stringify(out)); } catch (e) {}
+  } finally { trBusy = false; render(); }
+}
+const REF_GROUPS = [
+  ["AI 검색(확인된 것만)", /(^|\.)(chatgpt\.com|chat\.openai\.com|perplexity\.ai|gemini\.google\.com|copilot\.microsoft\.com|claude\.ai|wrtn\.ai|liner\.com)/i],
+  ["네이버", /naver/i], ["구글", /google/i], ["빙", /bing\.com|^bing$/i], ["유튜브", /youtube|youtu\.be/i],
+  ["인스타그램", /instagram/i], ["스레드", /threads\.(net|com)|^threads$/i],
+  ["직접·출처 없음", /^$|^\(?(unknown|직접)/i]];
+const refGroup = n => { const s = String(n || "").trim(); for (const [g, re] of REF_GROUPS) if (re.test(s)) return g; return "기타"; };
+function trCell(v, why) { return v === null || v === undefined ? `<td class="num light" title="${esc(why || "")}">${why === "fail" ? "수집 실패" : "자료 없음"}</td>` : `<td class="num">${fmt(v)}</td>`; }
+function trafficTables() {
+  if (!DEMO) setTimeout(() => loadTR(), 50);
+  const ds30 = days7(30), t = ds30[29].y, y = ds30[28].y, d7 = ds30.slice(23).map(x => x.y), d30 = ds30.map(x => x.y);
+  const sumDays = (hits, path, days) => days.reduce((a, dd) => a + dayCount(hits, path, dd), 0);
+  const rows = CITIES.map(c => { const d = DATA && DATA.city[c.k];
+    if (!d) return { name: c.name, why: "none" }; if (d.err && !(d.hits || []).length) return { name: c.name, why: "fail" };
+    const h = d.hits || []; return { name: c.name, v: [dayCount(h, "방문-하루", t), dayCount(h, "방문-하루", y), sumDays(h, "방문-하루", d7), sumDays(h, "방문-하루", d30)] }; });
+  const eh = TR && TR.entry;
+  rows.unshift(TR && TR.err && TR.err.entry ? { name: "입구", why: "fail" } : !eh ? { name: "입구", why: "none" } : { name: "입구", v: [dayCount(eh, "입구-하루", t), dayCount(eh, "입구-하루", y), sumDays(eh, "입구-하루", d7), sumDays(eh, "입구-하루", d30)] });
+  const okR = rows.filter(r => r.v), tot = [0, 1, 2, 3].map(i => okR.reduce((a, r) => a + r.v[i], 0));
+  const rt = rows.map(r => `<tr><td><b>${esc(r.name)}</b></td>${[0, 1, 2, 3].map(i => trCell(r.v ? r.v[i] : null, r.why)).join("")}</tr>`).join("")
+    + `<tr class="tot"><td><b>합계</b>${okR.length < rows.length ? `<small class="sub"> (${rows.length - okR.length}곳 빠짐)</small>` : ""}</td>${tot.map(v => `<td class="num"><b>${fmt(v)}</b></td>`).join("")}</tr>`;
+  /* 유입 경로 */
+  const G = REF_GROUPS.map(g => g[0]).concat(["기타"]), agg = { d1: {}, d7: {}, d30: {} };
+  const sites = CITIES.concat([ENTRY_SITE]), got = TR ? sites.filter(c => TR.refs[c.k]) : [], miss = TR ? sites.filter(c => !TR.refs[c.k]) : sites;
+  got.forEach(c => ["d1", "d7", "d30"].forEach(p => (TR.refs[c.k][p] || []).forEach(([n, v]) => { const g = refGroup(n); agg[p][g] = (agg[p][g] || 0) + v; })));
+  const t30 = G.reduce((a, g) => a + (agg.d30[g] || 0), 0);
+  const rr = !TR ? `<tr><td colspan="5" class="sub">${trBusy ? "불러오는 중…" : "자료 없음 — 새로고침을 눌러 주세요"}</td></tr>`
+    : G.map(g => `<tr><td>${esc(g)}</td>${["d1", "d7", "d30"].map(p => `<td class="num">${fmt(agg[p][g] || 0)}</td>`).join("")}<td class="num light">${t30 ? Math.round((agg.d30[g] || 0) / t30 * 100) : 0}%</td></tr>`).join("")
+      + `<tr class="tot"><td><b>합계</b></td>${["d1", "d7", "d30"].map(p => `<td class="num"><b>${fmt(G.reduce((a, g) => a + (agg[p][g] || 0), 0))}</b></td>`).join("")}<td></td></tr>`;
+  const when = TR ? new Date(TR.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+  const vWhen = DATA ? new Date(DATA.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+  return `<div class="pcard tr254" style="margin-bottom:14px"><div class="hd"><h3>유입 비교 · 지역별</h3>${DEMO ? PILL("가상 시안 · 실제 값 없음", "var(--gold-bg)", "var(--gold-ink)") : ""}<span class="sp"></span><span class="sub">한국 시간 · ${esc(vWhen)} 기준</span></div>
+    <div class="scroll"><table class="trt"><thead><tr><th>지역</th><th>오늘</th><th>어제</th><th>7일</th><th>30일</th></tr></thead><tbody>${rt}</tbody></table></div>
+    <p class="legend" style="margin:6px 0 0">숫자는 GoatCounter 가 센 <b>추정 방문 수</b>예요(실제 사람 수와 다를 수 있음). 7일·30일은 <b>하루 방문 수를 더한 값</b>(같은 사람이 이틀 오면 2), 합계는 <b>지역 사이 중복</b>(입구→구 이동 등)이 들어 있을 수 있어요. '자료 없음' = 아직 못 받음, '수집 실패' = 통계 서버에서 못 읽음, 0 = 실제 0건.</p></div>
+  <div class="pcard tr254" style="margin-bottom:14px"><div class="hd"><h3>유입 비교 · 어디서 왔나</h3>${DEMO ? PILL("가상 시안 · 실제 값 없음", "var(--gold-bg)", "var(--gold-ink)") : ""}<span class="sp"></span><span class="sub">${esc(when)} 기준</span><button class="btn soft" style="height:28px;margin-left:8px" onclick="loadTR(true)" ${trBusy ? "disabled" : ""}>${trBusy ? "받는 중" : "↻"}</button></div>
+    <div class="scroll"><table class="trt"><thead><tr><th>경로</th><th>오늘</th><th>7일</th><th>30일</th><th>30일 비율</th></tr></thead><tbody>${rr}</tbody></table></div>
+    <p class="legend" style="margin:6px 0 0">입구와 구 5곳의 유입을 합친 값이에요(${TR ? got.length + "/" + sites.length + "곳" + (miss.length ? " · 못 읽음: " + esc(miss.map(c => c.name).join(", ")) : "") : "아직 안 받음"}). 'AI 검색'은 주소로 확인되는 것만 세고 추정하지 않아요. 홈 화면 아이콘·카톡 같은 앱 안 링크는 출처가 안 남아 '직접·출처 없음'에 들어가요 — 둘을 나눠 셀 수는 없어요.</p></div>`;
 }
 async function loadFresh(c) {
   const r = {};
@@ -1281,7 +1339,7 @@ function renderPC() {
     const new30 = CITIES.reduce((t, c) => t + days7(30).reduce((a, x) => a + dayCount((DATA.city[c.k] || {}).hits || [], "방문-새로", x.y), 0), 0);
     const pct = (a, b) => b ? Math.round((a - b) / b * 100) : 0, d1 = pct(sum("today"), sum("yest"));
     const worst = CITIES.filter(c => cityHealth(c) !== "ok").map(c => c.name);
-    body = statusBoard() + opsPanel() + errBox + gatePanel() + regionPanel() + opsLogPanel() + evidencePanel() + `<div class="hd" style="margin:0 0 8px"><h3>방문 통계</h3></div><div class="pkpis">
+    body = trafficTables() + statusBoard() + opsPanel() + errBox + gatePanel() + regionPanel() + opsLogPanel() + evidencePanel() + `<div class="hd" style="margin:0 0 8px"><h3>방문 통계</h3></div><div class="pkpis">
       <div class="pcard"><div class="k">오늘 방문한 사람</div><div class="v">${fmt(sum("today"))}<small>명</small></div><div class="d ${d1 >= 0 ? "up" : "dn"}">어제(${fmt(sum("yest"))})보다 ${d1 >= 0 ? "+" : ""}${d1}%</div></div>
       <div class="pcard"><div class="k">최근 7일 방문</div><div class="v">${fmt(sum("w7"))}<small>명</small></div><div class="d light">하루 평균 ${fmt(Math.round(sum("w7") / 7))}명</div></div>
       <div class="pcard"><div class="k">처음 온 사람 · 30일</div><div class="v">${fmt(new30)}<small>명</small></div><div class="d light">새 기기 기준</div></div>
@@ -1382,6 +1440,8 @@ if (DEMO) {
     DATA.fresh[c.k] = { latest: ago(5), meals: ago(5), kinder: ago(6), events: ago(5), jobs: ago(5), weather: ago(2), academies: ago(c.k === "yongin" ? 96 : 5), deals: ["yongin", "suwon"].includes(c.k) ? null : ago(4) };
     if (c.k === "goyang") DATA.fresh[c.k].events = ago(50);
   }
+  TR = { at: Date.now(), err: {}, entry: [{ path: "입구-하루", event: true, stats: ds.map((day, i) => ({ day, daily: Math.max(0, 3 + rnd(-2, 4)) })) }], refs: {} };   /* 254 가상 유입 */
+  for (const c of CITIES.concat([ENTRY_SITE])) { const m = k => [["m.search.naver.com", 3 * k], ["", 4 * k], ["www.google.com", 2 * k], ["instagram.com", k], ["youtube.com", k], ["threads.net", Math.ceil(k / 2)], ["chatgpt.com", Math.ceil(k / 3)], ["teamblind.com", k]]; TR.refs[c.k] = { d1: m(1), d7: m(5), d30: m(18) }; }
   unlocked = true; SESS = "demo"; ls.get = (k) => k === VAULT ? "{}" : null;
   const m = location.search.match(/tab=(\w+)/); if (m) tab = m[1];
 }
