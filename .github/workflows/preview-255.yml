@@ -44,7 +44,10 @@ jobs:
             grep -q '"./data/"' $f || { echo "::error::$g 자료 주소 바꾸기 실패"; exit 1; }
           done
           f=site/entry/index.html; sed -i 's#<script data-goatcounter=[^>]*></script>##' $f
-          if grep -rl "goatcounter" site --include=*.html | grep -v "/inquiry/" ; then echo "::error::통계 코드가 남음"; exit 1; fi
+          # 통계 전송 막힘 확인: 구 화면은 통계 스크립트 태그 없음·GC_EP 빈 값, 입구는 hyoforest.com 에서만 셈(이 주소 pages.dev 에선 안 셈)
+          for g in $GUS; do f=site/$g/index.html; if grep -q '<script data-goatcounter' $f || ! grep -q 'const GC_EP = "";' $f; then echo "::error::$g 통계 전송 코드가 남음"; exit 1; fi; done
+          grep -q 'const ENTRY_ON = /^(www\\.)?hyoforest\\.com$/.test(location.hostname)' site/entry/index.html || { echo "::error::입구 통계 주소 제한 확인 실패"; exit 1; }
+          if grep -rl '<script data-goatcounter' site --include=*.html; then echo "::error::통계 스크립트 태그가 남음"; exit 1; fi
           echo "안내 페이지 $(find site -path '*/guide/*' -name '*.html' | wc -l)개"
       - name: 시험 주소에 올리기 (기존 시험 프로젝트의 g255 갈래)
         run: wrangler pages deploy site --project-name "$PROJ" --branch g255 --commit-dirty=true 2>&1 | tail -3
