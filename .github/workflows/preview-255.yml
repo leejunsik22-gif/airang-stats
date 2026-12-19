@@ -1,0 +1,95 @@
+name: preview-255 (효숲 검색 안내 페이지 링크 수정 시험 주소 — 운영과 분리)
+# 255 v03 (피트 55cf45 P03 · 대표 지시 2026-12-19 22:00 "진행해"): fix-255-guide-links 를 시험 프로젝트(airang-hosp-preview)의 별도 미리보기 갈래 g255 에 올리고,
+# 그 주소에서 5개 구 직접 진입 → 안내 페이지 → 내부 링크·아이콘 → 앱 열기를 모두 HTTP 로 확인한다.
+# 운영 airang-daejeon-all·hyoforest.com 은 건드리지 않음. 통계 코드는 빼고(GoatCounter 전송 없음) 검색 제외(noindex) 표시. 되돌리기 = 이 가지를 지움.
+on:
+  push:
+    branches: [preview-255]
+    paths: [".github/workflows/preview-255.yml"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/preview-255'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ec2068662f417d156ec0ebeda41a396e
+      PROJ: airang-hosp-preview
+      GUS: "djdonggu djjunggu djseogu yuseong daedeok"
+      REF: fix-255-guide-links
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: npm i -g wrangler@3 >/dev/null 2>&1
+      - uses: actions/checkout@v4
+        with: { repository: leejunsik22-gif/airang-cities, ref: fix-255-guide-links, path: src }
+      - uses: actions/checkout@v4
+        with: { repository: leejunsik22-gif/airang-cities, ref: main, path: live, sparse-checkout: data }
+      - name: 빌드 (fix-255 화면·안내 페이지 + 운영 자료 사본)
+        run: |
+          cd src && echo "시험 원본: airang-cities $REF $(git rev-parse --short HEAD)" && cd ..
+          echo "운영 자료: airang-cities main $(cd live && git rev-parse --short HEAD)"
+          python3 src/app/build.py --out site >/dev/null
+          rm -rf site/inquiry/admin
+          python3 src/app/seo.py --out site --data live/data
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > site/_headers
+          for g in $GUS; do
+            mkdir -p site/$g/data && cp live/data/$g/* site/$g/data/
+            f=site/$g/index.html
+            sed -i "s#\"https://raw.githubusercontent.com/\" + REPO + \"/main/data/$g/\"#\"./data/\"#" $f
+            sed -i 's#<script data-goatcounter=[^>]*></script>##' $f
+            sed -i 's#const GC_EP = "https://[^"]*";#const GC_EP = "";#' $f
+            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 255 안내 링크</div>@' $f
+            grep -q '"./data/"' $f || { echo "::error::$g 자료 주소 바꾸기 실패"; exit 1; }
+          done
+          f=site/entry/index.html; sed -i 's#<script data-goatcounter=[^>]*></script>##' $f
+          if grep -rl "goatcounter" site --include=*.html | grep -v "/inquiry/" ; then echo "::error::통계 코드가 남음"; exit 1; fi
+          echo "안내 페이지 $(find site -path '*/guide/*' -name '*.html' | wc -l)개"
+      - name: 시험 주소에 올리기 (기존 시험 프로젝트의 g255 갈래)
+        run: wrangler pages deploy site --project-name "$PROJ" --branch g255 --commit-dirty=true 2>&1 | tail -3
+      - name: 실제 시험 주소에서 확인 (구별 진입 → 안내 → 내부 링크·아이콘 → 앱)
+        run: |
+          sleep 25
+          python3 - <<'PY'
+          import glob, os, re, sys, time, urllib.request, urllib.error
+          from html.parser import HTMLParser
+          B = "https://g255.%s.pages.dev" % os.environ["PROJ"]; GUS = os.environ["GUS"].split()
+          def get(u):
+              for i in range(3):
+                  try:
+                      r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "hyo-255-check"}), timeout=20)
+                      return r.status, r.read().decode("utf-8", "replace"), dict(r.headers)
+                  except urllib.error.HTTPError as e: return e.code, "", dict(e.headers)
+                  except Exception as e: err = e; time.sleep(3)
+              return 0, str(err), {}
+          class P(HTMLParser):
+              def __init__(s): super().__init__(); s.refs = []
+              def handle_starttag(s, t, at):
+                  for k, v in at:
+                      if k in ("href", "src") and v: s.refs.append(v)
+          ok = bad = 0; seen = {}
+          def chk(name, got, want):
+              global ok, bad
+              if got == want: ok += 1
+              else: bad += 1; print("실패 |", name, "기대", want, "실제", got)
+          for g in GUS:
+              s, body, h = get(B + "/%s/guide/" % g); chk(g + " 안내 첫 페이지", s, 200)
+              chk(g + " 검색 제외 표시", "noindex" in (h.get("X-Robots-Tag") or h.get("x-robots-tag") or ""), True)
+              s, app, _ = get(B + "/%s/" % g); chk(g + " 앱 열기", s, 200); chk(g + " 앱 시험 띠", "255 안내 링크" in app, True)
+              s, _, h = get(B + "/%s/icon-192.png" % g); chk(g + " 아이콘", s, 200)
+              pages = sorted(glob.glob("site/%s/guide/**/*.html" % g, recursive=True))
+              for f in pages:
+                  url = B + re.sub(r"(/index)?\.html$", "", f[len("site"):])
+                  s, body, _ = get(url)
+                  if s != 200: chk("페이지 " + url, s, 200); continue
+                  p = P(); p.feed(body)
+                  for v in p.refs:
+                      if v.startswith(("http://", "https://", "//", "#", "mailto:", "tel:", "data:")): continue
+                      path = re.split(r"[?#]", v)[0]
+                      if not path.startswith("/%s/" % g): chk("구 경로 " + url + " → " + v, False, True); continue
+                      if path not in seen: seen[path] = get(B + path)[0]
+                      chk("링크 " + url + " → " + v, seen[path], 200)
+              print(g, "안내 페이지", len(pages), "· 누적 서로 다른 내부 주소", len(seen))
+          print("통과", ok, "· 실패", bad); sys.exit(1 if bad else 0)
+          PY
