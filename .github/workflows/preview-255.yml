@@ -55,10 +55,11 @@ jobs:
         run: |
           sleep 25
           timeout 1200 python3 -u - <<'PY'
-          import glob, os, re, sys, time, urllib.request, urllib.error
+          import glob, os, re, sys, time, urllib.request, urllib.error, urllib.parse
           from html.parser import HTMLParser
           B = "https://g255.%s.pages.dev" % os.environ["PROJ"]; GUS = os.environ["GUS"].split()
           def get(u):
+              u = urllib.parse.quote(u, safe=":/?#[]@!$&'()*+,;=%")   # 한글 동 이름 주소는 브라우저처럼 퍼센트 부호로
               err = None
               for i in range(2):
                   try:
