@@ -54,17 +54,18 @@ jobs:
       - name: 실제 시험 주소에서 확인 (구별 진입 → 안내 → 내부 링크·아이콘 → 앱)
         run: |
           sleep 25
-          python3 - <<'PY'
+          timeout 1200 python3 -u - <<'PY'
           import glob, os, re, sys, time, urllib.request, urllib.error
           from html.parser import HTMLParser
           B = "https://g255.%s.pages.dev" % os.environ["PROJ"]; GUS = os.environ["GUS"].split()
           def get(u):
-              for i in range(3):
+              err = None
+              for i in range(2):
                   try:
-                      r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "hyo-255-check"}), timeout=20)
+                      t0 = time.time(); r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (hyo-255-check)"}), timeout=10)
                       return r.status, r.read().decode("utf-8", "replace"), dict(r.headers)
                   except urllib.error.HTTPError as e: return e.code, "", dict(e.headers)
-                  except Exception as e: err = e; time.sleep(3)
+                  except Exception as e: err = e; print("  연결 오류", u, type(e).__name__, e); time.sleep(2)
               return 0, str(err), {}
           class P(HTMLParser):
               def __init__(s): super().__init__(); s.refs = []
@@ -76,13 +77,15 @@ jobs:
               global ok, bad
               if got == want: ok += 1
               else: bad += 1; print("실패 |", name, "기대", want, "실제", got)
+          t0 = time.time(); s0, b0, h0 = get(B + "/daedeok/guide/"); print("첫 확인", s0, len(b0), "바이트", round(time.time() - t0, 1), "초", h0.get("X-Robots-Tag") or h0.get("x-robots-tag"))
           for g in GUS:
               s, body, h = get(B + "/%s/guide/" % g); chk(g + " 안내 첫 페이지", s, 200)
               chk(g + " 검색 제외 표시", "noindex" in (h.get("X-Robots-Tag") or h.get("x-robots-tag") or ""), True)
               s, app, _ = get(B + "/%s/" % g); chk(g + " 앱 열기", s, 200); chk(g + " 앱 시험 띠", "255 안내 링크" in app, True)
               s, _, h = get(B + "/%s/icon-192.png" % g); chk(g + " 아이콘", s, 200)
               pages = sorted(glob.glob("site/%s/guide/**/*.html" % g, recursive=True))
-              for f in pages:
+              for i, f in enumerate(pages):
+                  if i % 25 == 0: print(" ", g, i, "/", len(pages), "쪽 · 내부 주소", len(seen), "· 실패", bad)
                   url = B + re.sub(r"(/index)?\.html$", "", f[len("site"):])
                   s, body, _ = get(url)
                   if s != 200: chk("페이지 " + url, s, 200); continue
