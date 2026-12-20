@@ -424,11 +424,11 @@ function icoE(e, px = 24, tint = "navy") { const n = EMOJI_ICON[e]; return n ? i
 
 // ───── 설정 ─────
 const CITIES = [   // airang-cities app/cities.json 과 같은 순서 (도시를 열면 여기도 추가)
-  { k: "djdonggu", name: "대전 동구", sido: "대전", site: "https://airang-daejeon-all.pages.dev/djdonggu/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/djdonggu/" },
-  { k: "djjunggu", name: "대전 중구", sido: "대전", site: "https://airang-daejeon-all.pages.dev/djjunggu/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/djjunggu/" },
-  { k: "djseogu", name: "대전 서구", sido: "대전", site: "https://airang-daejeon-all.pages.dev/djseogu/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/djseogu/" },
-  { k: "yuseong", name: "유성", sido: "대전", site: "https://airang-daejeon-all.pages.dev/yuseong/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/yuseong/" },
-  { k: "daedeok", name: "대덕", sido: "대전", site: "https://airang-daejeon-all.pages.dev/daedeok/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/daedeok/" },
+  { k: "djdonggu", name: "대전 동구", sido: "대전", site: "https://hyoforest.com/djdonggu/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/djdonggu/" },
+  { k: "djjunggu", name: "대전 중구", sido: "대전", site: "https://hyoforest.com/djjunggu/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/djjunggu/" },
+  { k: "djseogu", name: "대전 서구", sido: "대전", site: "https://hyoforest.com/djseogu/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/djseogu/" },
+  { k: "yuseong", name: "유성", sido: "대전", site: "https://hyoforest.com/yuseong/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/yuseong/" },
+  { k: "daedeok", name: "대덕", sido: "대전", site: "https://hyoforest.com/daedeok/", raw: "https://raw.githubusercontent.com/leejunsik22-gif/airang-cities/main/data/daedeok/" },
 ];
 const gcSite = c => "https://" + c.k + "-edu-app.goatcounter.com";
 // 수집 파일과 '늦음' 기준(시간)
@@ -658,7 +658,7 @@ function viewHome() {
     <p class="legend" style="margin:6px 0 0">막대 위 숫자는 그날 전체 방문 횟수, 아래 숫자는 그날 방문한 사람 수예요.</p></div>
   <h2>도시별</h2>
   <div class="grid cities">${S.map(([c, s]) => { const hl = cityHealth(c); return `<div class="card">
-    <div class="city-head"><span class="dot ${hl === "ok" ? "" : hl}" title="수집 상태"></span><h3>${c.name}</h3><div class="sp"></div><a href="${c.site}" target="_blank" rel="noopener" class="sub" style="display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px">앱 ↗</a></div>
+    <div class="city-head"><span class="dot ${hl === "ok" ? "" : hl}" title="수집 상태"></span><h3>${c.name}</h3><div class="sp"></div><a href="${c.site}?nocount=1" target="_blank" rel="noopener" class="sub" style="display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px">앱 ↗</a></div>
     ${!DATA.city[c.k] ? `<div class="note" style="padding:30px 0;text-align:center">불러오는 중…</div>` : s.err ? `<div class="pill p-bad">${esc(s.err)}</div>` : `
     <div class="mini"><div><span class="k">오늘 사람</span><b>${fmt(s.today)}</b></div><div><span class="k">30분 방문</span><b>${fmt(s.opT)}</b></div><div><span class="k">새로 · 다시</span><b>${fmt(s.newT)}·${fmt(s.retT)}</b></div></div>
     ${bars(s.week)}`}</div>`; }).join("")}</div>
@@ -761,7 +761,7 @@ try { appCity = sessionStorage.getItem("airang.admin.app") || appCity; } catch (
 const ROUTES = [["home", "홈"], ["all", "전체 메뉴"], ["schools", "학교 일정"], ["acas", "학원"], ["kinders", "유치원"], ["library", "도서관"], ["events", "행사"], ["hosp", "병원"], ["bene", "혜택"], ["elite", "특목·자사고"]];
 function pickApp(k) { appCity = k; try { sessionStorage.setItem("airang.admin.app", k); } catch (e) {} render(); }
 function pickRoute(r) { appRoute = r; const f = document.getElementById("appframe"); if (f) f.src = appUrl(); document.querySelectorAll(".rt").forEach(b => b.classList.toggle("on", b.dataset.r === r)); }
-function appUrl() { const c = CITIES.find(x => x.k === appCity) || CITIES[0]; return c.site + "/?nocount=1#" + appRoute; }
+function appUrl() { const c = CITIES.find(x => x.k === appCity) || CITIES[0]; return c.site + "?nocount=1#" + appRoute; }   /* 256 v03(피트 P02): 운영 주소 hyoforest.com + 통계 제외 표시 */
 function viewApps() {
   const c = CITIES.find(x => x.k === appCity) || CITIES[0]; appSido = sidoOf(c);
   const f = DATA.fresh[c.k] || {};
@@ -825,7 +825,8 @@ function viewLog() {
 }
 function viewLinks() {
   const L = (ic, t, s, u) => `<a class="card" href="${u}" target="_blank" rel="noopener"><span class="ic">${ic}</span><span><b>${t}</b><br><span class="sub">${s}</span></span></a>`;
-  return `<h2 style="margin-top:4px">앱</h2><div class="grid links">${CITIES.map(c => L("📱", "효숲 " + c.name, c.site.replace("https://", ""), c.site)).join("")}</div>
+  return `<h2 style="margin-top:4px">앱</h2><div class="grid links">${CITIES.map(c => L("📱", "효숲 " + c.name, c.site.replace("https://", ""), c.site + "?nocount=1")).join("")}</div>
+    <div class="card" style="margin-top:10px"><b>이 기기 방문 통계 제외</b><div class="sub">관리자·가족 기기에서 한 번 열어 두면 효숲 방문 수에 세지 않습니다(이 브라우저에만 기억, 날짜·식별값 없음). 효숲 화면 맨 아래에 '통계 제외 중'이 보이면 켜진 상태입니다.</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${L("🚫", "제외 켜기", "hyoforest.com/entry/?nocount=1", "https://hyoforest.com/entry/?nocount=1")}${L("✅", "제외 끄기", "hyoforest.com/entry/?nocount=0", "https://hyoforest.com/entry/?nocount=0")}</div></div>
     <h2>홍보</h2><div class="grid links">
     
     ${L("📅", "Metricool", "인스타 예약·게시 관리", "https://app.metricool.com/planner")}
@@ -834,7 +835,7 @@ function viewLinks() {
     ${L("📊", "GoatCounter", "원본 통계", "https://www.goatcounter.com/login")}
     ${L("☁️", "Cloudflare Pages", "앱 서버", "https://dash.cloudflare.com/ec2068662f417d156ec0ebeda41a396e/workers-and-pages")}
     ${L("🐙", "GitHub", "코드·수집기", "https://github.com/leejunsik22-gif")}
-    ${L("🌐", "Cloudflare Pages", "앱 주소 (airang-daejeon-all.pages.dev — 자체 도메인 없음)", "https://dash.cloudflare.com/ec2068662f417d156ec0ebeda41a396e/pages/view/airang-daejeon-all")}
+    ${L("🌐", "Cloudflare Pages", "앱 주소 hyoforest.com (프로젝트 airang-daejeon-all)", "https://dash.cloudflare.com/ec2068662f417d156ec0ebeda41a396e/pages/view/airang-daejeon-all")}
     ${L("🏷️", "가비아", "도메인 등록·연장", "https://www.gabia.com/")}
     ${L("🔑", "Bitwarden", "키 보관함", "https://vault.bitwarden.com/")}
     ${L("💬", "카카오 개발자", "검색 API 키", "https://developers.kakao.com/console/app")}</div>
@@ -916,7 +917,7 @@ function pcTable(limit) {
       return `<tr class="${c.k === appCity ? "sel" : ""}" onclick="pcSet('city','${c.k}')"><td><div class="cn"><i style="background:${COLOR[c.k] || "#4B5BF0"}"></i>${c.name}</div></td>
         <td><span class="tag ${tagCls(c)}">${sidoOf(c)}</span></td><td class="num">${s.err ? "—" : fmt(s.today)}</td><td>${s.err ? `<span class="pill p-bad">못 읽음</span>` : spark(s.week, COLOR[c.k] || "#4B5BF0")}</td>
         <td class="num">${fmt(s.w7)}</td><td class="num light">${fmt(s.newT)}·${fmt(s.retT)}</td><td><i class="pdot ${hl === "ok" ? "ok" : hl === "warn" ? "wa" : "ba"}"></i>${hl === "ok" ? "정상" : hl === "warn" ? "늦음" : "멈춤"}</td>
-        <td class="num">${fmt(adn)}</td><td><a class="lnk" href="${c.site}/?nocount=1" target="_blank" rel="noopener" onclick="event.stopPropagation()">열기 ↗</a></td></tr>`; }).join("") +
+        <td class="num">${fmt(adn)}</td><td><a class="lnk" href="${c.site}?nocount=1" target="_blank" rel="noopener" onclick="event.stopPropagation()">열기 ↗</a></td></tr>`; }).join("") +
     (rows.length > limit ? `<tr><td colspan="9" class="more" onclick="pcGo('cities')">… ${rows.length - limit}곳 더 보기</td></tr>` : "") +
     (!rows.length ? `<tr><td colspan="9" class="more">찾는 도시가 없어요</td></tr>` : "");
 }
