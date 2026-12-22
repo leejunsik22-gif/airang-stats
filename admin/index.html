@@ -509,32 +509,34 @@ async function gc(c, path, params, tries = 0, gen = GEN) {
 // 방문·광고 기록의 번호(path id)만 골라 두면 한 번에 받을 수 있다 (6시간 동안 이 브라우저에 기억)
 async function wantedIds(c) {
   const ck = "airang.admin.ids." + c.k, gen = GEN;   /* 254 v06 R1 */
-  try { const o = JSON.parse(ls.get(ck) || "null"); if (o && Date.now() - o.at < 6 * 3600e3 && o.ids.length) return o.ids; } catch (e) {}
-  let ids = [], after = 0;
+  /* 254 v07(피트 3d4505 필수 A): 목록이 끝까지 읽혔는지(complete)를 함께 돌려줌. 6시간 기억해 둔 목록은 그 뒤 새로 생긴 경로가 빠질 수 있어 '완전'으로 치지 않음 */
+  try { const o = JSON.parse(ls.get(ck) || "null"); if (o && Date.now() - o.at < 6 * 3600e3 && o.ids.length) return { ids: o.ids, complete: false }; } catch (e) {}
+  let ids = [], after = 0, complete = false;
   for (let pg = 0; pg < 5; pg++) {
     const res = await gc(c, "paths", after ? { limit: 200, after } : { limit: 200 }); const ps = res.paths || [];
     ids = ids.concat(ps.filter(x => /^(방문-|광고-)/.test(x.path) || x.path === "/ad").map(x => x.id));
-    if (!res.more || !ps.length) break; after = ps[ps.length - 1].id;
+    if (!res.more || !ps.length) { complete = !res.more; break; } after = ps[ps.length - 1].id;
   }
   if (unlocked && gen === GEN) ls.set(ck, JSON.stringify({ at: Date.now(), ids }));
-  return ids;
+  return { ids, complete };
 }
 async function loadCity(c) {
   const end = iso(new Date(Math.ceil(Date.now() / 3600e3) * 3600e3)), start = iso(new Date(Math.max(Date.parse(LAUNCH + "T00:00:00+09:00"), kstMidnight(364).getTime())));
-  const out = { hits: [], refs: [], err: "" };
+  const out = { hits: [], refs: [], err: "", complete: false };   /* 254 v07 A: 방문 경로를 빠짐없이 받았을 때만 true */
   try {
     const first = await gc(c, "stats/hits", { start, end, limit: 100 });
     if (!first.more) {   // 대부분 도시: 한 번에 다 옴 → 유입만 더 물으면 끝
-      out.hits = first.hits || [];
+      out.hits = first.hits || []; out.complete = Array.isArray(first.hits);   // 한 번에 다 옴 = 없는 경로는 정말 0
       out.refs = refGroupList((((await gc(c, "stats/toprefs", { start: iso(kstMidnight(6)), end, limit: 100 })).stats) || []));   /* 254 v04: 분류 합계만 저장 */
       return out;
     }
     const top = Promise.resolve({ hits: (first.hits || []).slice(0, 40) });   // 많이 쓴 기능
     const refs = gc(c, "stats/toprefs", { start: iso(kstMidnight(6)), end, limit: 100 });
     top.catch(() => {}); refs.catch(() => {});
-    let need = [];
-    try { const ids = await wantedIds(c); if (ids.length) need = (await gc(c, "stats/hits", { start, end, limit: 100, include_paths: ids.join(",") })).hits || []; }
-    catch (e) { if (/권한/.test(e.message)) throw e; }
+    let need = [], whole = false;
+    try { const w = await wantedIds(c); if (w.ids.length) { const r = await gc(c, "stats/hits", { start, end, limit: 100, include_paths: w.ids.join(",") }); need = r.hits || []; whole = w.complete && !r.more && Array.isArray(r.hits); } }
+    catch (e) { if (/권한/.test(e.message)) throw e; }   /* 실패·잘림·기억해 둔 목록이면 whole=false → 없는 경로를 0 으로 치지 않음 */
+    out.complete = whole;
     const seen = new Set(need.map(h => h.path));
     out.hits = need.concat(((await top).hits || []).filter(h => !seen.has(h.path)));
     out.refs = refGroupList((((await refs).stats) || []));   /* 254 v04 */
@@ -554,7 +556,7 @@ try { ls.del("airang.admin.tr254"); ls.del("airang.admin.tr254v3"); ls.del("aira
 /* 하루 기록이 올바른지: day 가 YYYY-MM-DD, daily 가 0 이상 정수 — 아니면 '비정상 값'(0 으로 바꾸지 않음) */
 const realDay = d => /^\d{4}-\d\d-\d\d$/.test(d || "") && new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
 const validStats = st => Array.isArray(st) && st.every(x => x && realDay(x.day) && Number.isInteger(x.daily) && x.daily >= 0) && new Set(st.map(x => x.day)).size === st.length;   /* 254 v05 P01: 날짜 실존·중복 검사 */
-function dayStrict(hits, path, y) { const h = (hits || []).find(x => x.path === path); if (!h) return null; const r = (h.stats || []).find(x => x.day === y); return r ? r.daily : 0; }
+function dayStrict(hits, path, y) { const h = (hits || []).find(x => x.path === path); if (!h) return null; return dayRow(h, y); }   /* 254 v07 A: 날짜 줄 없음·이상값은 0 이 아니라 null */
 /* 구 1곳의 상태: ok / 받는 중 / 자료 없음 / 수집 실패 / 기록 없음 / 비정상 값 / 날짜 바뀜(갱신 전) */
 function cityState(c) {
   const d = DATA && DATA.city[c.k];
@@ -772,12 +774,15 @@ async function loadAll() {
 }
 
 // ───── 숫자 만들기 ─────
-/* 254 v06 R2: 경로는 있는데 그 날짜 줄이 없으면 0 이 아니라 null(날짜 누락). 경로 자체가 없으면 그 일이 없었던 것(0). 시작일 전 날짜는 0 */
-function dayRow(h, y) { if (y < LAUNCH) return 0; const r = (h.stats || []).find(s => s.day === y); return r ? (Number.isFinite(+r.daily) ? +r.daily : null) : null; }
-function dayCount(hits, path, y) { const h = hits.find(x => x.path === path); return h ? dayRow(h, y) : 0; }
-function opens(hits, y) { return sumAll(hits.filter(h => /^방문-열기-\d+$/.test(h.path)).map(h => dayRow(h, y))); }
+/* 254 v06 R2 · v07(피트 3d4505 필수 A): 값은 0 이상 정수만 인정 — null·빈칸·음수·소수·같은 날 중복 줄은 null(미확인).
+   경로가 아예 없을 때 0 으로 치는 것은 '경로 목록을 빠짐없이 받은 것이 확인된 경우(hits.complete)'만. 아니면 null. 시작일 전 날짜는 0 */
+const H = d => { const h = (d && Array.isArray(d.hits) ? d.hits : []).slice(); h.complete = DEMO || (d && d.complete === true); return h; };
+const okInt = v => v !== null && v !== "" && v !== undefined && Number.isInteger(+v) && +v >= 0;
+function dayRow(h, y) { if (y < LAUNCH) return 0; const rs = (h.stats || []).filter(s => s.day === y); return rs.length === 1 && okInt(rs[0].daily) ? +rs[0].daily : null; }
+function dayCount(hits, path, y) { const hs = hits.filter(x => x.path === path); if (hs.length > 1) return null; return hs.length ? dayRow(hs[0], y) : (hits.complete ? 0 : null); }
+function opens(hits, y) { const hs = hits.filter(h => /^방문-열기-\d+$/.test(h.path)); return hs.length ? sumAll(hs.map(h => dayRow(h, y))) : (hits.complete ? 0 : null); }
 function cityStats(c) {
-  const d = (DATA.city[c.k] || {}), hits = d.hits || [];
+  const d = (DATA.city[c.k] || {}), hits = H(d);   /* 254 v07 A */
   const ds = days7(), t = ds[6].y, y = ds[5].y;
   const st = cityState(c), okd = st.ok, NA = v => okd ? v : null;   /* 254 v04 · v06 R2: 정상으로 받지 못한 구(수집 실패·기록 없음·갱신 전)는 모든 숫자 미확인 */
   const week = ds.map(x => ({ ...x, v: NA(dayCount(hits, "방문-하루", x.y)), n: NA(dayCount(hits, "방문-새로", x.y)), o: NA(opens(hits, x.y)) }));
@@ -837,7 +842,7 @@ function viewHome() {
   const adClicks = S.reduce((a, [, s]) => a + s.ad.reduce((b, h) => b + h.count, 0), 0), T = sum("today"), Y = sum("yest"), OT = sum("opT"), OY = sum("opY"), O7 = sum("o7");
   return `<div class="grid kpis">${kpi("오늘 방문 신호" + (T.n < T.of ? ` (${T.n}/${T.of}곳)` : ""), T.v, "건", same(T, Y) ? Y.v : undefined)}${kpi("오늘 방문 · 30분 기준" + (OT.n < OT.of ? ` (${OT.n}/${OT.of}곳)` : ""), OT.v, "회", same(OT, OY) ? OY.v : undefined)}${kpi("최근 7일 방문 · 30분 기준" + (O7.n < O7.of ? ` (${O7.n}/${O7.of}곳)` : ""), O7.v, "회")}${kpi("광고 누름 · 30일", adClicks, "회")}</div>
   <h2>전체 방문 <span class="sub" style="font-weight:500">7개 도시 합 · 최근 14일 · 30분 기준 횟수</span></h2>
-  <div class="card">${bars(days7(14).map(x => ({ ...x, o: sumAll(S.map(([c, s]) => s.okd ? opens((DATA.city[c.k] || {}).hits || [], x.y) : null)), v: sumAll(S.map(([c, s]) => s.okd ? dayCount((DATA.city[c.k] || {}).hits || [], "방문-하루", x.y) : null)) })), true)}
+  <div class="card">${bars(days7(14).map(x => ({ ...x, o: sumAll(S.map(([c, s]) => s.okd ? opens(H(DATA.city[c.k]), x.y) : null)), v: sumAll(S.map(([c, s]) => s.okd ? dayCount(H(DATA.city[c.k]), "방문-하루", x.y) : null)) })), true)}
     <p class="legend" style="margin:6px 0 0">막대 위 숫자는 그날 전체 방문 횟수, 아래 숫자는 그날 하루 방문 신호 수예요(사람 수 아님). '—' = 한 곳이라도 그날 자료가 누락·미확인이라 합계를 0 으로 치지 않음.</p></div>
   <h2>도시별</h2>
   <div class="grid cities">${S.map(([c, s]) => { const hl = cityHealth(c); return `<div class="card">
@@ -888,25 +893,27 @@ function pdRange() {
   return [from < LAUNCH ? LAUNCH : from, today];
 }
 function daysBetween(a, b) { const out = []; for (let t = Date.parse(a + "T12:00:00Z"); t <= Date.parse(b + "T12:00:00Z"); t += 86400e3) { const y = new Date(t).toISOString().slice(0, 10); out.push({ y, l: (+y.slice(5, 7)) + "/" + (+y.slice(8)) }); } return out; }
-const sumDay = (s, y) => CITIES.filter(c => sidoOf(c) === s).reduce((t, c) => t + dayCount((DATA.city[c.k] || {}).hits || [], "방문-하루", y), 0);
-const stackBars = (x, mx, h) => SIDO_LIST.slice().reverse().map(s => `<b style="height:${x[s] / mx * h}px;background:${SIDO_COLOR[s]}"></b>`).join("");
-const barTitle = x => x.l + " " + SIDO_LIST.map(s => `${s} ${x[s]}`).join(" · ");
-const barSum = x => SIDO_LIST.reduce((t, s) => t + x[s], 0);
+const sumDay = (s, y) => sumAll(CITIES.filter(c => sidoOf(c) === s).map(c => cityState(c).ok ? dayCount(H(DATA.city[c.k]), "방문-하루", y) : null));   /* 254 v07 A: 미확인 구가 있으면 시도 합도 미확인 */
+/* 254 v07 A: 시도 값이 null(미확인)이면 막대를 그리지 않고 합계·제목은 '—' */
+const stackBars = (x, mx, h) => SIDO_LIST.slice().reverse().map(s => `<b style="height:${(x[s] || 0) / mx * h}px;background:${SIDO_COLOR[s]}"></b>`).join("");
+const barTitle = x => x.l + " " + SIDO_LIST.map(s => `${s} ${fmt(x[s])}`).join(" · ");
+const barSum = x => sumAll(SIDO_LIST.map(s => x[s]));
 function periodBox() {
   const [a, b] = pdRange(), ds = daysBetween(a, b), today = kstYmd(new Date());
-  const sumPath = (hits, test) => hits.filter(h => test(h.path)).reduce((t, h) => t + (h.stats || []).filter(x => x.day >= a && x.day <= b).reduce((u, x) => u + (x.daily || 0), 0), 0);
-  const rows = CITIES.map(c => { const h = (DATA.city[c.k] || {}).hits || [];
-    return { c, v: sumPath(h, p => p === "방문-하루"), n: sumPath(h, p => p === "방문-새로"), ad: sumPath(h, p => /^광고-/.test(p)) }; }).sort((x, y) => y.v - x.v);
-  const tot = k => rows.reduce((t, r) => t + r[k], 0), V = tot("v"), N = tot("n"), A = tot("ad");
+  /* 254 v07 A: 기간 합계도 같은 기준 — 날짜마다 dayRow(0 이상 정수만), 하루라도 누락이면 그 구 값은 null, 경로 없음=0 은 목록이 완전할 때만, 미확인 구는 빼고 몇 곳만인지 표시 */
+  const sumPath = (hits, test) => { const hs = hits.filter(h => test(h.path)); if (!hs.length) return hits.complete ? 0 : null; return sumAll(hs.map(h => sumAll(ds.map(x => dayRow(h, x.y))))); };
+  const rows = CITIES.map(c => { const ok = cityState(c).ok, h = H(DATA.city[c.k]), N0 = v => ok ? v : null;
+    return { c, v: N0(sumPath(h, p => p === "방문-하루")), n: N0(sumPath(h, p => p === "방문-새로")), ad: N0(sumPath(h, p => /^광고-/.test(p))) }; }).sort((x, y) => (y.v ?? -1) - (x.v ?? -1));
+  const tp = k => sumP(rows.map(r => r[k])), TV = tp("v"), TN = tp("n"), TA = tp("ad"), V = TV.v, N = TN.v, A = TA.v, part = r => r.n < r.of ? ` (${r.n}/${r.of}곳)` : "";
   const g = ds.map(x => { const o = { ...x }; SIDO_LIST.forEach(s => o[s] = sumDay(s, x.y)); return o; });
   const mx = Math.max(1, ...g.map(barSum)), step = Math.ceil(ds.length / 15);
-  const sid = s => rows.filter(r => sidoOf(r.c) === s).reduce((t, r) => t + r.v, 0);
+  const sid = s => sumAll(rows.filter(r => sidoOf(r.c) === s).map(r => r.v));
   const btn = (k, l) => `<button class="${PD.k === k ? "on" : ""}" onclick="setPD('k','${k}')">${l}</button>`;
   return `<div class="card pd"><div class="pdhead"><div class="seg">${btn("7", "일주일")}${btn("30", "한 달")}${btn("90", "3개월")}${btn("all", "처음부터")}${btn("c", "지정")}</div>
       <div class="pddate"><input type="date" min="${LAUNCH}" max="${today}" value="${PD.k === "c" ? PD.from || a : a}" onchange="setPD('from',this.value)"> ~ <input type="date" min="${LAUNCH}" max="${today}" value="${PD.k === "c" ? PD.to || b : b}" onchange="setPD('to',this.value)"></div></div>
     <div class="sub" style="margin:6px 0 10px">${a.slice(5).replace("-", "/")} ~ ${b.slice(5).replace("-", "/")} · ${ds.length}일${a === LAUNCH ? " (효숲 시작 10/1부터)" : ""}</div>
-    <div class="grid kpis">${kpi("누적 방문 신호 (하루 1번씩 셈)", V, "건")}${kpi("새 기기 신호", N, "건")}${kpi("하루 평균 신호", Math.round(V / Math.max(1, ds.length)), "건")}${kpi("광고 누름", A, "회")}</div>
-    <div class="rbars" style="height:150px;margin-top:12px">${g.map((x, i) => `<div title="${barTitle(x)}"><em>${ds.length <= 31 ? (barSum(x) || "") : ""}</em>${stackBars(x, mx, 120)}<small>${i % step === 0 || i === ds.length - 1 ? x.l : "&nbsp;"}</small></div>`).join("")}</div>
+    <div class="grid kpis">${kpi("누적 방문 신호 (하루 1번씩 셈)" + part(TV), V, "건")}${kpi("새 기기 신호" + part(TN), N, "건")}${kpi("하루 평균 신호" + part(TV), V === null ? null : Math.round(V / Math.max(1, ds.length)), "건")}${kpi("광고 누름" + part(TA), A, "회")}</div>
+    <div class="rbars" style="height:150px;margin-top:12px">${g.map((x, i) => `<div title="${barTitle(x)}"><em>${ds.length <= 31 ? (barSum(x) === null ? "—" : barSum(x) || "") : ""}</em>${stackBars(x, mx, 120)}<small>${i % step === 0 || i === ds.length - 1 ? x.l : "&nbsp;"}</small></div>`).join("")}</div>
     <div class="lg">${SIDO_LIST.map(x => `<span><i style="background:${SIDO_COLOR[x]}"></i>${x} ${fmt(sid(x))}</span>`).join("")}</div>
     <h3 style="margin:16px 0 6px">도시별 누적</h3>
     <div class="pdlist">${rows.map((r, i) => `<div><span>${i + 1}</span><b>${r.c.name}</b><span class="tag ${tagCls(r.c)}">${sidoOf(r.c)}</span><u><i style="width:${V ? r.v / rows[0].v * 100 : 0}%;background:${(typeof COLOR !== "undefined" && COLOR[r.c.k]) || "#4B5BF0"}"></i></u><b class="num">${fmt(r.v)}</b><span class="sub">${V ? Math.round(r.v / V * 100) : 0}% · 새로 ${fmt(r.n)}${r.ad ? " · 광고 " + fmt(r.ad) : ""}</span></div>`).join("")}</div>
@@ -951,13 +958,13 @@ function viewApps() {
   const chip = x => `<button class="chip ${x.k === c.k ? "on" : ""}" onclick="pickApp('${x.k}')">${x.name}</button>`;
   const group = s => `<div class="grp"><b>${s}</b>${CITIES.filter(x => sidoOf(x) === s).map(chip).join("")}</div>`;
   const fr = FILES.filter(([k]) => !skipF(k, f[k], f)).map(([k, n, h]) => { const [lv, l] = freshLevel(f[k], hrsOf(c, k, h)); return `<div class="frow"><span>${n}</span><span class="pill p-${lv}">${l}</span></div>`; }).join("");
-  const v = (DATA.city[c.k] || {}).hits || []; const today = (v.find(x => x.path === "방문-하루") || { stats: [] }).stats.slice(-1)[0];
+  const tdv = cityState(c).ok ? dayCount(H(DATA.city[c.k]), "방문-하루", kstToday()) : null;   /* 254 v07 A: 마지막 줄이 아니라 오늘 날짜 값만, 없거나 이상하면 — */
   return `<div class="card apps-pick">${SIDO_LIST.map(group).join("")}</div>
     <div class="apps">
       <div class="phone"><iframe id="appframe" src="${appUrl()}" title="효숲 ${c.name}"></iframe></div>
       <div class="apps-side">
         <div class="card"><h2 style="margin:0 0 4px">효숲 ${c.name} <span class="sub">${appSido}</span></h2>
-          <div class="sub">${c.site.replace("https://", "")} · 오늘 방문 신호 ${today ? today.daily : "—"}건</div>
+          <div class="sub">${c.site.replace("https://", "")} · 오늘 방문 신호 ${fmt(tdv)}건</div>
           <div class="routes">${ROUTES.map(([r, l]) => `<button class="rt ${appRoute === r ? "on" : ""}" data-r="${r}" onclick="pickRoute('${r}')">${l}</button>`).join("")}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
             <a class="btn" href="${appUrl()}" target="_blank" rel="noopener">새 창으로 열기 ↗</a>
@@ -1115,7 +1122,7 @@ function pcRegionBars() {
   const ds = days7(14);
   const g = ds.map(x => { const o = { ...x }; SIDO_LIST.forEach(s => o[s] = sumDay(s, x.y)); return o; });
   const mx = Math.max(1, ...g.map(barSum));
-  return `<div class="rbars">${g.map((x, i) => `<div title="${barTitle(x)}"><em>${barSum(x) || ""}</em>${stackBars(x, mx, 130)}<small>${i === 13 ? "오늘" : (isPC() || i % 2 === 1 ? x.l : "&nbsp;")}</small></div>`).join("")}</div>
+  return `<div class="rbars">${g.map((x, i) => `<div title="${barTitle(x)}"><em>${barSum(x) === null ? "—" : barSum(x) || ""}</em>${stackBars(x, mx, 130)}<small>${i === 13 ? "오늘" : (isPC() || i % 2 === 1 ? x.l : "&nbsp;")}</small></div>`).join("")}</div>
     <div class="lg">${SIDO_LIST.map(x => `<span><i style="background:${SIDO_COLOR[x]}"></i>${x}</span>`).join("")}<span style="margin-left:auto">하루 방문한 사람 · 막대에 마우스를 올리면 나눠 보여요</span></div>`;
 }
 function pcRefs() {
