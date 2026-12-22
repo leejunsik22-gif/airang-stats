@@ -1,4 +1,7 @@
-앱 그대로 (올리지 않음)
+🌎 Deploying...
+✨ Deployment complete! Take a peek over at https://fe8da10e.airang-daejeon-all.pages.dev
+앱 8곳 한 번에 올림
+IndexNow: 사이트맵 주소 328개 · 바뀐 것 0개 · 빠진 것 0개 → 보낼 것 0개
 임시 도메인 — 주소 연결 건너뜀: djdonggu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
 임시 도메인 — 주소 연결 건너뜀: djjunggu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
 임시 도메인 — 주소 연결 건너뜀: djseogu.daejeon.example.invalid (도메인 확정 후 cities.json 교체)
