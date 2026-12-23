@@ -1,0 +1,32 @@
+name: diag-274 (관리자 방문 0 원인 점검 — 읽기만)
+# 2026-12-24 대표 보고: 관리자 화면 방문 숫자가 모두 0. GoatCounter 에서 읽기만 해서 원인을 가린다.
+# 쓰기·삭제·설정 변경 없음. 로그에는 응답 상태·경로 이름·날짜별 합계만 남긴다(유입 주소·개인 정보 없음).
+on:
+  push:
+    branches: [diag-274]
+    paths: [".github/workflows/diag-274.yml"]
+permissions: { contents: read }
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    env: { K: "${{ secrets.GC_KEY_YONGIN }}" }
+    steps:
+      - run: |
+          B=https://hyoforest-daejeon.goatcounter.com/api/v0
+          [ -n "$K" ] && echo "열쇠: 있음" || echo "열쇠: 없음(GC_KEY_YONGIN 비어 있음)"
+          for p in me sites; do echo "== $p: $(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $K" "$B/$p")"; done
+          S=$(date -u -d '30 days ago' +%Y-%m-%dT00:00:00Z); E=$(date -u +%Y-%m-%dT23:59:59Z)
+          curl -s -H "Authorization: Bearer $K" "$B/stats/total?start=$S&end=$E" | python3 -c "import sys,json
+          try:
+            d=json.load(sys.stdin); print('30일 전체 합계:', d.get('total'), '/ 이벤트:', d.get('total_events'))
+            for s in d.get('stats',[])[-14:]: print('  ', s.get('day'), s.get('daily'))
+          except Exception as e: print('total 읽기 실패', e)"
+          curl -s -H "Authorization: Bearer $K" "$B/stats/hits?start=$S&end=$E&limit=100" | python3 -c "import sys,json
+          try:
+            d=json.load(sys.stdin)
+            if 'hits' not in d: print('hits 응답 이상:', str(d)[:200]); sys.exit()
+            print('경로 수:', len(d['hits']), '/ 더 있음:', d.get('more'))
+            for h in d['hits']:
+              st=h.get('stats',[]); last=[s['day'] for s in st if s.get('daily')]
+              print('  ', h.get('path')[:30], '합계', h.get('count'), '/ 마지막 기록일', last[-1] if last else '-')
+          except Exception as e: print('hits 읽기 실패', e)"
