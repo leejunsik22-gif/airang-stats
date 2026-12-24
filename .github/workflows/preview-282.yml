@@ -1,18 +1,18 @@
-name: preview-281 (대표 확인용 새 로고 시험 주소 — 운영과 분리)
-# 2026-12-24 대표 지시(19:59): 08실 새로고 반영요청 v02 — 새 로고를 시험 주소로 먼저 보여 주고, 확인 뒤 운영 반영.
+name: preview-282 (대표 확인용 새 홈 마을 그림 시험 주소 — 운영과 분리)
+# 2026-12-25 대표 지시(08:28 "올려"): 282 새 홈(v31 마을 그림·학교 안 둘러보기)을 시험 주소로 먼저 보여 줌. 운영 반영은 검수·대표 승인 뒤.
 # 시험 주소: https://airang-hosp-preview.pages.dev  (기존 시험용 Pages 프로젝트를 다시 씀. 운영 airang-daejeon-all·hyoforest.com 은 건드리지 않음)
-# 화면 = airang-cities preview-281 가지(운영 main(91dae8b 이후) + fix-273-logo). 자료는 앱이 원래대로 운영 main 의 공개 자료를 읽음(병원 시험 자료 덮어쓰기 없음).
+# 화면 = airang-cities preview-282 가지(fix-282-home-village + 운영 main 29609cd). 자료는 앱이 원래대로 운영 main 의 공개 자료를 읽음(병원 시험 자료 덮어쓰기 없음).
 # 시험 방문은 통계에 안 셈: 통계 주소(gc.zgo.at·goatcounter.com)를 없는 주소로 바꿔 요청이 나가지 않게 함. 검색엔진 수집 막음(noindex). 문의 관리자 화면은 뺌.
 # 되돌리기/내리기: 이 가지를 지우거나 hosp-preview 워크플로 action=down 으로 시험 프로젝트를 내림(대표 지시 시).
 on:
   push:
-    branches: [preview-281]
-    paths: [".github/workflows/preview-281.yml"]
+    branches: [preview-282]
+    paths: [".github/workflows/preview-282.yml"]
 permissions:
   contents: read
 jobs:
   preview:
-    if: github.ref == 'refs/heads/preview-281'
+    if: github.ref == 'refs/heads/preview-282'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -21,7 +21,7 @@ jobs:
       GUS: "djdonggu djjunggu djseogu yuseong daedeok"
     steps:
       - uses: actions/checkout@v4
-        with: { repository: leejunsik22-gif/airang-cities, ref: preview-281, path: src }
+        with: { repository: leejunsik22-gif/airang-cities, ref: preview-282, path: src }
       - uses: actions/setup-node@v4
         with: { node-version: "20" }
       - run: npm i -g wrangler@3 >/dev/null 2>&1
@@ -37,7 +37,7 @@ jobs:
             sed -i -e 's#gc\.zgo\.at#gc.invalid#g' -e 's#goatcounter\.com#goatcounter.invalid#g' "$f"; n=$((n+1))
           done; echo "통계 주소 끈 파일 $n개"
           for f in site/entry/index.html $(for g in $GUS; do echo site/$g/index.html; done); do
-            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 새 로고(281) 확인용</div>@' "$f"
+            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 새 홈(282) 확인용</div>@' "$f"
           done
           ! grep -rqE "gc\.zgo\.at|goatcounter\.com" site --include=*.html --include=*.js || { echo "::error::통계 주소가 남음"; exit 1; }
       - name: 시험 주소에 올리기 (별도 프로젝트)
@@ -63,6 +63,11 @@ jobs:
             chk "$g 옛 로고 문장 없음" "$(echo "$h" | grep -c "세 그루" || true)" 0
             chk "$g 새 효숲 이야기 문장" "$(echo "$h" | grep -c "로고의 큰 나무는" || true)" 1
             chk "$g 통계 주소 없음" "$(echo "$h" | grep -cE 'gc\.zgo\.at|goatcounter\.com' || true)" 0
+            chk "$g 새 홈(282) 켜짐" "$(echo "$h" | grep -c "HOME282 = true" || true)" 1
+            chk "$g 학교 안 둘러보기" "$(echo "$h" | grep -q "학교 안 둘러보기" && echo 1 || echo 0)" 1
+            chk "$g 마을 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village282/town-800.webp)" 200
+            chk "$g 둘러보기 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village282/tour-front.webp)" 200
+            chk "$g 날씨 닫힘(277 되돌림)" "$(echo "$h" | grep -c 'HOLD_FILES\[f\]' || true)" 1
             chk "$g 검색 수집 막음" "$(curl -sI $B/$g/ | grep -ci 'x-robots-tag: noindex' || true)" 1
           done
           echo "합계: 통과 $ok / 실패 $bad"; [ $bad -eq 0 ]
