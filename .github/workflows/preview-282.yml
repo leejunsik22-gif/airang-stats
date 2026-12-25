@@ -67,7 +67,7 @@ jobs:
             chk "$g 학교 안 둘러보기" "$(echo "$h" | grep -q "학교 안 둘러보기" && echo 1 || echo 0)" 1
             chk "$g 마을 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village282/town-800.webp)" 200
             chk "$g 둘러보기 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village282/tour-front.webp)" 200
-            chk "$g 색 비교 장치(286)" "$(echo "$h" | grep -c 'const THEME286 = "orange"' || true)" 1
+            chk "$g 색 비교 장치(286)" "$(echo "$h" | grep -c 'const THEME286 = "green"' || true)" 1
             chk "$g 도서관 공휴일(284)" "$(echo "$h" | grep -q 'function kstDay(' && echo 1 || echo 0)" 1
             chk "$g 날씨 닫힘(277 되돌림)" "$(echo "$h" | grep -c 'HOLD_FILES\[f\]' || true)" 1
             chk "$g 검색 수집 막음" "$(curl -sI $B/$g/ | grep -ci 'x-robots-tag: noindex' || true)" 1
