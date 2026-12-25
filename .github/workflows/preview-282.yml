@@ -72,6 +72,7 @@ jobs:
             chk "$g 날씨 닫힘(277 되돌림)" "$(echo "$h" | grep -c 'HOLD_FILES\[f\]' || true)" 1
             chk "$g 287 v6 만료 차단" "$(echo "$h" | grep -c 'function offlineExpired(' || true)" 1
             chk "$g 287 공개 허용 목록" "$(echo "$h" | grep -c 'published === true' | awk '{print ($1>0)?1:0}')" 1
+            chk "$g 290 큰 글자 병원·혜택" "$(echo "$h" | grep -c 'function nwTime(' || true)" 1
             chk "$g 검색 수집 막음" "$(curl -sI $B/$g/ | grep -ci 'x-robots-tag: noindex' || true)" 1
           done
           echo "합계: 통과 $ok / 실패 $bad"; [ $bad -eq 0 ]
