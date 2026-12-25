@@ -65,8 +65,8 @@ jobs:
             chk "$g 통계 주소 없음" "$(echo "$h" | grep -cE 'gc\.zgo\.at|goatcounter\.com' || true)" 0
             chk "$g 새 홈(282) 켜짐" "$(echo "$h" | grep -c "HOME282 = true" || true)" 1
             chk "$g 학교 안 둘러보기" "$(echo "$h" | grep -q "학교 안 둘러보기" && echo 1 || echo 0)" 1
-            chk "$g 마을 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village287/town-800.webp)" 200
-            chk "$g 둘러보기 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village287/tour-front.webp)" 200
+            chk "$g 마을 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village288/town-800.webp)" 200
+            chk "$g 둘러보기 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village288/tour-front.webp)" 200
             chk "$g 색 비교 장치(286)" "$(echo "$h" | grep -c 'const THEME286 = "green"' || true)" 1
             chk "$g 도서관 공휴일(284)" "$(echo "$h" | grep -q 'function kstDay(' && echo 1 || echo 0)" 1
             chk "$g 날씨 닫힘(277 되돌림)" "$(echo "$h" | grep -c 'HOLD_FILES\[f\]' || true)" 1
