@@ -37,7 +37,7 @@ jobs:
             sed -i -e 's#gc\.zgo\.at#gc.invalid#g' -e 's#goatcounter\.com#goatcounter.invalid#g' "$f"; n=$((n+1))
           done; echo "통계 주소 끈 파일 $n개"
           for f in site/entry/index.html $(for g in $GUS; do echo site/$g/index.html; done); do
-            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 새 홈(282) 확인용</div>@' "$f"
+            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 새 홈(282) 확인용 · 초록 비교는 주소 끝 ?theme=green</div>@' "$f"
           done
           ! grep -rqE "gc\.zgo\.at|goatcounter\.com" site --include=*.html --include=*.js || { echo "::error::통계 주소가 남음"; exit 1; }
       - name: 시험 주소에 올리기 (별도 프로젝트)
@@ -67,6 +67,8 @@ jobs:
             chk "$g 학교 안 둘러보기" "$(echo "$h" | grep -q "학교 안 둘러보기" && echo 1 || echo 0)" 1
             chk "$g 마을 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village282/town-800.webp)" 200
             chk "$g 둘러보기 그림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/assets/village282/tour-front.webp)" 200
+            chk "$g 색 비교 장치(286)" "$(echo "$h" | grep -c 'const THEME286 = "orange"' || true)" 1
+            chk "$g 도서관 공휴일(284)" "$(echo "$h" | grep -q 'function kstDay(' && echo 1 || echo 0)" 1
             chk "$g 날씨 닫힘(277 되돌림)" "$(echo "$h" | grep -c 'HOLD_FILES\[f\]' || true)" 1
             chk "$g 검색 수집 막음" "$(curl -sI $B/$g/ | grep -ci 'x-robots-tag: noindex' || true)" 1
           done
