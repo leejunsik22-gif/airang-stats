@@ -70,6 +70,8 @@ jobs:
             chk "$g 색 비교 장치(286)" "$(echo "$h" | grep -c 'const THEME286 = "green"' || true)" 1
             chk "$g 도서관 공휴일(284)" "$(echo "$h" | grep -q 'function kstDay(' && echo 1 || echo 0)" 1
             chk "$g 날씨 닫힘(277 되돌림)" "$(echo "$h" | grep -c 'HOLD_FILES\[f\]' || true)" 1
+            chk "$g 287 v6 만료 차단" "$(echo "$h" | grep -c 'function offlineExpired(' || true)" 1
+            chk "$g 287 공개 허용 목록" "$(echo "$h" | grep -c 'published === true' | awk '{print ($1>0)?1:0}')" 1
             chk "$g 검색 수집 막음" "$(curl -sI $B/$g/ | grep -ci 'x-robots-tag: noindex' || true)" 1
           done
           echo "합계: 통과 $ok / 실패 $bad"; [ $bad -eq 0 ]
