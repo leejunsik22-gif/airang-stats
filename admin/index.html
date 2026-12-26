@@ -304,6 +304,12 @@ h2{font-size:var(--fs-h2);font-weight:800;letter-spacing:-.3px}
 /* 026 관리자 터치 영역 44px·표 링크 */
 .pnav{min-height:44px}.mnav button{min-height:44px}.btn.sm{min-width:44px;min-height:44px}.btn{min-height:44px}
 details.evd>summary{min-height:44px;display:flex;align-items:center;gap:8px}
+/* 296: 구 이름이 "대/덕"으로 쪼개지지 않게 · 누르면 펼쳐지는 칸 표시 · 패드에서는 메뉴를 두 줄로 */
+details.evd>summary{cursor:pointer;list-style:none}details.evd>summary::-webkit-details-marker{display:none}
+details.evd>summary>b{flex:0 0 auto;max-width:60%;word-break:keep-all;overflow-wrap:break-word}details.evd>summary>.sub{min-width:0}
+details.evd>summary::after{content:"";flex:none;margin:0 4px 4px auto;width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}details.evd[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
+@media (min-width:600px){.mnav{flex-wrap:wrap;overflow-x:visible}}
+.vfix{border:2px solid var(--coral-ink);margin-bottom:14px}.vfix b{display:block;line-height:1.5;word-break:keep-all}.vfix .row2{flex-wrap:wrap;margin-top:10px}
 a.lnk,.ptbl a{display:inline-flex;align-items:center;min-height:44px}
 .ptbl td.more{min-height:44px}
 textarea{min-height:44px}
@@ -602,6 +608,19 @@ function cityStats(c) {
   const ev = hits.filter(h => h.event && !/^(방문-|광고-)/.test(h.path));
   return { err: d.err, today: dayCount(hits, "방문-하루", t), yest: dayCount(hits, "방문-하루", y), newT: dayCount(hits, "방문-새로", t), retT: dayCount(hits, "방문-다시", t),
     opT: opens(hits, t), opY: opens(hits, y), week, w7: week.reduce((a, x) => a + x.v, 0), o7: week.reduce((a, x) => a + x.o, 0), ad, ev, refs: d.refs || [] };
+}
+// 296: 못 읽은 통계를 "0명"으로 보이지 않게 — 화면에 쓸 상태를 한곳에서 정한다
+function visitState() {
+  const D = c => DATA.city[c.k], miss = CITIES.filter(c => !D(c) || D(c).err), stale = CITIES.filter(c => D(c) && !D(c).err && D(c).stale);
+  const msgs = [...miss.map(c => (D(c) || {}).err), ...stale.map(c => D(c).stale)].filter(Boolean), key = msgs.some(m => /권한/.test(m));
+  const why = key ? "키 확인 필요" : "연결 확인 필요";
+  const empty = !miss.length && CITIES.every(c => !(D(c).hits || []).length);   // 시작부터 지금까지 기록이 하나도 없으면 진짜 0으로 단정하지 않는다
+  const old = !stale.length && !busy && kstYmd(new Date(DATA.at)) !== kstYmd(new Date());   // 어제 이전에 모은 숫자
+  if (miss.length === CITIES.length) return busy && !msgs.length ? { none: 1, wait: 1, note: "읽는 중…" } : { none: 1, key, note: "못 읽음 · " + why };
+  if (empty) return { none: 1, key: 1, note: "기록 없음 · 키 확인 필요" };
+  if (miss.length) return { part: 1, key, note: busy && !msgs.length ? "읽는 중…" : `${miss.length}곳 못 읽음 · ${why}` };
+  if (stale.length) return { old: 1, key, note: "지난 숫자 · " + why };
+  return old ? { old: 1, note: "지난 숫자 · 새로고침 필요" } : {};
 }
 function freshLevel(v, hours) {
   if (v === null || v === undefined) return ["bad", "파일 없음"];
@@ -1216,9 +1235,10 @@ function opsLogPanel() {
   const appT = `<table class="ptbl ev"><thead><tr><th>구</th><th>시즌</th><th>테마 버전</th><th>승인</th></tr></thead><tbody>${CITIES.map(c => { const a = app[c.k] || {}; const ok = a.season && a.approved_by && a.approved_at;
     return `<tr><td><b>${c.name}</b></td><td>${a.season ? (sea[a.season] || esc(a.season)) + (ok ? "" : ` <span style="color:var(--warn-c)">(승인 기록 없음 → 빌드 무시)</span>`) : "기본 디자인"}</td><td class="sub">${esc(a.theme_version || "—")}</td><td class="sub">${ok ? esc(a.approved_by + " · " + a.approved_at) : "—"}</td></tr>`; }).join("")}</tbody></table>`;
   const apvT = apv.length ? `<table class="ptbl ev"><thead><tr><th>때</th><th>종류</th><th>지역</th><th>승인자</th><th>메모</th></tr></thead><tbody>${apv.map(x => `<tr><td class="sub">${esc(x.at)}</td><td>${esc(x.kind)}</td><td>${esc(x.city || "")} <span class="sub">${esc(x.dir || "")}</span></td><td>${esc(x.by)}</td><td class="sub">${esc(x.note || "")}${x.published != null ? ` · 공개 ${x.published}파일` : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="sub">승인 기록 없음 — 새 도시 공개(publish-city)와 시즌 교체 승인이 여기 쌓입니다</p>`;
-  const det = (t, body, open) => `<details class="evd" ${open ? "open" : ""}><summary><b>${t}</b></summary><div class="tbl">${body}</div></details>`;
+  const seaOn = CITIES.filter(c => (app[c.k] || {}).season).length, seaTxt = !OPS.app ? "못 읽음" : seaOn ? `시즌 디자인 ${seaOn}곳 · 기본 ${CITIES.length - seaOn}곳` : `${CITIES.length}곳 모두 기본 디자인`;
+  const det = (t, body, open, sub) => `<details class="evd" ${open ? "open" : ""}><summary><b>${t}</b>${sub ? ` <span class="sub">${sub}</span>` : ""}</summary><div class="tbl">${body}</div></details>`;
   return `<div class="pcard" style="margin-bottom:14px"><div class="hd"><h3>운영 기록</h3>${pill("운영 데이터", "var(--sage-bg)", "var(--sage-ink)")}<span class="sp"></span><span class="sub">현재 오류와 복구 완료는 따로 셉니다</span></div>
-    ${det(`현재 오류 ${failed.length}`, cur, failed.length > 0)}${det(`복구 완료 이력 ${rec.length}`, recT, false)}${det("시즌 디자인 적용 상태", appT, false)}${det(`대표 승인 기록 ${apv.length}`, apvT, false)}</div>`;
+    ${det(`현재 오류 ${failed.length}`, cur, failed.length > 0)}${det(`복구 완료 이력 ${rec.length}`, recT, false)}${det("시즌 디자인", OPS.app ? appT : `<p class="sub">시즌 기록을 못 읽었어요</p>`, false, seaTxt)}${det(`새 도시·시즌 승인 ${OPS.apv ? apv.length : "—"}`, OPS.apv ? apvT : `<p class="sub">승인 기록을 못 읽었어요</p>`, false, OPS.apv ? "다른 승인은 여기서 세지 않아요" : "못 읽음")}</div>`;
 }
 function regionPanel() {
   const head = (extra) => `<div class="hd"><h3>지역별 현황</h3>${extra}<span class="sp"></span><span class="sub">운영 = 고객 공개 중 · 임시 수집 = staging(비공개) · 비공개 후보 = 설정만 있음. 서울·경기 제외</span></div>`;
@@ -1281,13 +1301,15 @@ function renderPC() {
     const new30 = CITIES.reduce((t, c) => t + days7(30).reduce((a, x) => a + dayCount((DATA.city[c.k] || {}).hits || [], "방문-새로", x.y), 0), 0);
     const pct = (a, b) => b ? Math.round((a - b) / b * 100) : 0, d1 = pct(sum("today"), sum("yest"));
     const worst = CITIES.filter(c => cityHealth(c) !== "ok").map(c => c.name);
-    body = statusBoard() + opsPanel() + errBox + gatePanel() + regionPanel() + opsLogPanel() + evidencePanel() + `<div class="hd" style="margin:0 0 8px"><h3>방문 통계</h3></div><div class="pkpis">
-      <div class="pcard"><div class="k">오늘 방문한 사람</div><div class="v">${fmt(sum("today"))}<small>명</small></div><div class="d ${d1 >= 0 ? "up" : "dn"}">어제(${fmt(sum("yest"))})보다 ${d1 >= 0 ? "+" : ""}${d1}%</div></div>
-      <div class="pcard"><div class="k">최근 7일 방문</div><div class="v">${fmt(sum("w7"))}<small>명</small></div><div class="d light">하루 평균 ${fmt(Math.round(sum("w7") / 7))}명</div></div>
-      <div class="pcard"><div class="k">처음 온 사람 · 30일</div><div class="v">${fmt(new30)}<small>명</small></div><div class="d light">새 기기 기준</div></div>
-      <div class="pcard"><div class="k">광고 누름 · 30일</div><div class="v">${fmt(adAll)}<small>회</small></div><div class="d light" style="cursor:pointer" onclick="pcGo('ads')">광고 관리 ›</div></div>
+    const vs = visitState(), vn = (n, u) => vs.none ? `<span aria-label="${vs.wait ? "읽는 중" : "못 읽음"}">—</span>` : `${fmt(n)}<small>${u}</small>`, vd = (t, cls = "light") => vs.note ? `<div class="d" style="color:${vs.wait ? "var(--muted)" : "var(--coral-ink)"}">${vs.note}</div>` : `<div class="d ${cls}">${t}</div>`;
+    const vfix = vs.note && !vs.wait ? `<div class="pcard vfix"><b>${vs.none ? "방문 통계를 읽지 못했어요. 0명이라는 뜻이 아니에요." : vs.part ? "일부 구의 방문 통계가 빠졌어요. 아래 숫자는 읽은 구만 더한 값이에요." : "아래는 지난번에 읽은 숫자예요. 지금 숫자와 다를 수 있어요."}</b><div class="row2"><button class="btn soft" onclick="refreshAll()" ${busy ? "disabled" : ""}>다시 읽기</button>${vs.key ? `<button class="btn soft" onclick="pcGo('security')">통계 키 확인하기 ›</button>` : ""}</div></div>` : "";
+    body = statusBoard() + opsPanel() + errBox + gatePanel() + regionPanel() + opsLogPanel() + evidencePanel() + `<div class="hd" style="margin:0 0 8px"><h3>방문 통계</h3></div>${vfix}<div class="pkpis">
+      <div class="pcard"><div class="k">오늘 방문한 사람</div><div class="v">${vs.old ? "—" : vn(sum("today"), "명")}</div>${vd(`어제(${fmt(sum("yest"))})보다 ${d1 >= 0 ? "+" : ""}${d1}%`, d1 >= 0 ? "up" : "dn")}</div>
+      <div class="pcard"><div class="k">최근 7일 방문</div><div class="v">${vn(sum("w7"), "명")}</div>${vd(`하루 평균 ${fmt(Math.round(sum("w7") / 7))}명`)}</div>
+      <div class="pcard"><div class="k">처음 온 사람 · 30일</div><div class="v">${vn(new30, "명")}</div>${vd("새 기기 기준")}</div>
+      <div class="pcard"><div class="k">광고 누름 · 30일</div><div class="v">${vn(adAll, "회")}</div><div class="d light" style="cursor:pointer" onclick="pcGo('ads')">광고 관리 ›</div></div>
       <div class="pcard"><div class="k">수집 이상</div><div class="v" style="color:${worst.length ? "var(--warn-c)" : "var(--ok-c)"}">${worst.length}<small>곳</small></div><div class="d" style="cursor:pointer;color:${worst.length ? "var(--warn-c)" : "var(--ok-c)"}" onclick="pcGo('data')">${worst.length ? esc(worst.slice(0, 3).join("·")) + " ›" : "모두 정상"}</div></div></div>
-      <div class="pbot"><div class="pcard"><div class="hd"><h3>지역별 방문 · 14일</h3></div>${pcRegionBars()}</div>
+      <div class="pbot"><div class="pcard"><div class="hd"><h3>지역별 방문 · 14일</h3></div>${vs.none ? `<p class="sub" style="margin:8px 0">${vs.note}</p>` : pcRegionBars()}</div>
         <div class="pcard"><div class="hd"><h3>최근 수집·배포</h3><span class="sp"></span><a class="lnk" onclick="pcGo('deploy')">모두 ›</a></div>${Array.isArray(RUNS) ? RUNS.slice(0, 7).map(runRow).join("") : `<span class="sub">${RUNS && RUNS.err ? "GitHub 기록을 못 읽었어요" : "불러오는 중…"}</span>`}</div></div>${M ? `<div class="mconn">${pcConn()}</div>` : ""}`;
   } else if (pcTab === "cities") body = M ? `<input class="psearch m" placeholder="🔍 도시 이름으로 찾기" value="${esc(pcQ)}" oninput="pcQ=this.value.trim();document.getElementById('mlist').innerHTML=pcList(99)"><div class="pcard"><div class="hd">${pcSeg()}<span class="sp"></span>${pcSortChips()}</div><div id="mlist">${pcList(99)}</div></div>` : `<div class="pmid"><div class="pcard"><div class="hd"><h3>도시 ${CITIES.length}곳</h3>${pcSeg()}<span class="sp"></span><span class="sub">제목(오늘·7일·광고)을 누르면 정렬</span></div><table class="ptbl" id="pctable">${pcTable(99)}</table></div>${pcPhone(620)}</div>`;
   else if (pcTab === "apps") body = M ? mApps() : viewOne();
