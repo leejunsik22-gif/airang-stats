@@ -1,6 +1,7 @@
 name: preview-240 (효숲 구 바꾸기 시험 주소 — 운영·233 시험 주소와 분리)
-# 240 (대표 승인 2026-12-15 14:24 · 피트 권고 A안): fix-240b 를 시험 프로젝트의 별도 미리보기 갈래(g240)에 올림 — 233 시험 화면(main)은 그대로.
-# 240b (대표 지시 2026-12-26 17:00 "구바꾸기 진행해"): 운영 main 위로 다시 맞춘 fix-240b 로 같은 g240 갈래 갱신.
+# 240 (대표 승인 2026-12-15 14:24 · 피트 권고 A안): fix-294 를 시험 프로젝트의 별도 미리보기 갈래(g240)에 올림 — 233 시험 화면(main)은 그대로.
+# 240b (대표 지시 2026-12-26 17:00 "구바꾸기 진행해"): 운영 main 위로 다시 맞춘 fix-294 로 같은 g240 갈래 갱신.
+# 294 (대표 지시 2026-12-26 22:14 "개선 진행해"): 설치 앱 범위 "/" 시험 — 같은 g240 갈래 사용(240b 는 운영 반영 완료).
 # 운영 airang-daejeon-all 은 건드리지 않음. 되돌리기 = 이 가지를 지우거나 다른 시험판을 다시 올림.
 on:
   push:
@@ -17,16 +18,16 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ec2068662f417d156ec0ebeda41a396e
       PROJ: airang-hosp-preview
       GUS: "djdonggu djjunggu djseogu yuseong daedeok"
-      REF: fix-240b
+      REF: fix-294
     steps:
       - uses: actions/setup-node@v4
         with: { node-version: "20" }
       - run: npm i -g wrangler@3 >/dev/null 2>&1
       - uses: actions/checkout@v4
-        with: { repository: leejunsik22-gif/airang-cities, ref: fix-240b, path: src }
+        with: { repository: leejunsik22-gif/airang-cities, ref: fix-294, path: src }
       - uses: actions/checkout@v4
         with: { repository: leejunsik22-gif/airang-cities, ref: main, path: live, sparse-checkout: data }
-      - name: 화면 빌드 (fix-240b) + 운영 자료
+      - name: 화면 빌드 (fix-294) + 운영 자료
         run: |
           cd src && echo "시험 원본: airang-cities $REF $(git rev-parse --short HEAD)" && cd ..
           args="--city entry"; for g in $GUS; do args="$args --city $g"; done
@@ -39,7 +40,7 @@ jobs:
             sed -i "s#\"https://raw.githubusercontent.com/\" + REPO + \"/main/data/$g/\"#\"./data/\"#" $f
             sed -i 's#<script data-goatcounter=[^>]*></script>##' $f
             sed -i 's#const GC_EP = "https://[^"]*";#const GC_EP = "";#' $f
-            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 240 구 바꾸기</div>@' $f
+            sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 294 설치 앱 범위</div>@' $f
             grep -q '"./data/"' $f || { echo "::error::$g 자료 주소 바꾸기 실패"; exit 1; }
           done
           echo "글꼴 파일 $(ls site/fonts/files | wc -l)개, $(du -sh site/fonts | cut -f1)"
@@ -53,6 +54,7 @@ jobs:
             P=$(curl -s $B/$g/)
             chk "$g 화면 열림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/)" 200
             chk "$g 구 바꾸기 함수" "$(echo "$P" | grep -c 'function cityPick()' || true)" 1
-            chk "$g 시험 표시 띠" "$(echo "$P" | grep -c '240 구 바꾸기' || true)" 1
+            chk "$g 시험 표시 띠" "$(echo "$P" | grep -c '294 설치 앱 범위' || true)" 1
+            chk "$g 앱 범위 /" "$(curl -s $B/$g/manifest.webmanifest | grep -c '"scope": "/"' || true)" 1
           done
           echo "통과 $ok · 실패 $bad"; test $bad = 0
