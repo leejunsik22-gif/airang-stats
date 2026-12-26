@@ -75,6 +75,7 @@ jobs:
             chk "$g 290 큰 글자 병원·혜택" "$(echo "$h" | grep -c 'function nwTime(' || true)" 1
             chk "$g 291 큰 글자 인기 도서·소식" "$(echo "$h" | grep -c 'class="news-head"' || true)" 1
             chk "$g 293 공휴일 정리" "$(echo "$h" | grep -c 'function pubHolidays(' || true)" 1
+            chk "$g 293 v3 날짜별 공식 명칭" "$(echo "$h" | grep -c 'const KR_HOLIDAY_NAMES = {' || true)" 1
             chk "$g 검색 수집 막음" "$(curl -sI $B/$g/ | grep -ci 'x-robots-tag: noindex' || true)" 1
           done
           echo "합계: 통과 $ok / 실패 $bad"; [ $bad -eq 0 ]
