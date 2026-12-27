@@ -640,7 +640,7 @@ function visitState() {
   const empty = !miss.length && CITIES.every(c => !(D(c).hits || []).length);   // 시작부터 지금까지 기록이 하나도 없으면 진짜 0으로 단정하지 않는다
   const old = !stale.length && !busy && kstYmd(new Date(DATA.at)) !== kstYmd(new Date());   // 어제 이전에 모은 숫자
   if (miss.length === CITIES.length) return busy && !msgs.length ? { none: 1, wait: 1, note: "읽는 중…" } : { none: 1, key, server, conn, note: "못 읽음 · " + why };
-  if (!okC.length && !busy) return { none: 1, key, server, conn, expd: expd.length === CITIES.length ? 1 : 0, note: (expd.length ? "3시간 지난 숫자 · " : "못 읽음 · ") + why };   /* 296b(피트 v03): 5개 구 모두 못 쓰면 대시보드도 — */
+  if (!okC.length) return busy && !msgs.length && !expd.length ? { none: 1, wait: 1, note: "읽는 중…" } : { none: 1, key, server, conn, expd: expd.length === CITIES.length ? 1 : 0, note: (expd.length ? "3시간 지난 숫자 · " : "못 읽음 · ") + why };   /* 296b(피트 v03): 5개 구 모두 못 쓰면 대시보드도 — */
   if (empty) return { none: 1, key: 1, empty: 1, note: "기록 없음 · 다시 읽기 필요" };
   if (miss.length) return { part: 1, key, server, conn, got, note: busy && !msgs.length ? "읽는 중…" : `${miss.length}곳 못 읽음 · ${why}` };
   if (stale.length || expd.length) return { part: 1, key, server, conn, got, note: `${stale.length + expd.length}곳 지난 숫자 · ${why}` };   /* 296b(피트 v02): 지난 숫자 구는 다른 화면처럼 빼고 읽은 구만 더함 */
