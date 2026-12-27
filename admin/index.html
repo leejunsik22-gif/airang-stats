@@ -555,6 +555,7 @@ async function loadAds() {
 }
 // 미리 모아 둔 통계: 관제 작업에서 열쇠를 한 번 받아 두고(이 기기에 저장), snap 가지의 파일을 풀어서 바로 보여 준다
 const SNAP_URL = "https://raw.githubusercontent.com/leejunsik22-gif/airang-stats/snap/snap.json", SNAPKEY = "airang.admin.snapkey";
+const SNAP_MAX_AGE = 3 * 3600e3;   /* 296b: 3시간보다 오래된 모음은 버리고 GoatCounter 에서 직접 읽음 */
 let snapTried = false, snapAt = 0;
 async function loadSnap() {
   if (snapTried || DEMO) return; snapTried = true;
@@ -565,6 +566,7 @@ async function loadSnap() {
       k = ls.get(SNAPKEY); if (!k) { k = (await kwCall("/snapkey")).key; if (!k) return; ls.set(SNAPKEY, k); }
       s = await fetch(SNAP_URL + "?t=" + Math.floor(Date.now() / 60e3), { cache: "no-cache" }).then(r => r.ok ? r.json() : Promise.reject(r.status));
     }
+    if (!s || !s.at || Date.now() - s.at > SNAP_MAX_AGE) return;   /* 296b: 오래된 모음은 쓰지 않음 — 대전은 모음 작업이 꺼져 있어(adminsnap 보류) 관제에 남은 옛 모음을 휴대폰이 받아 0명으로 보이던 문제 */
     snapAt = s.at;
     if (DATA && DATA.at >= s.at && !DATA.part && !CITIES.some(x => (DATA.city[x.k] || {}).err)) return;
     const b64 = x => Uint8Array.from(atob(x), ch => ch.charCodeAt(0));
@@ -574,6 +576,7 @@ async function loadSnap() {
     catch (e) { ls.del(SNAPKEY); snapTried = false; return; }   // 열쇠가 바뀐 경우 다음에 새로 받음
     const txt = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
     const snap = JSON.parse(txt);
+    if (!snap.city || !CITIES.every(c => snap.city[c.k])) return;   /* 296b: 지금 지역(대전 5개 구)이 다 들어 있지 않은 모음은 쓰지 않음 */
     if (busy && DATA && DATA.part) return;   // 이미 새로 받는 중
     DATA = { at: snap.at, city: snap.city, fresh: snap.fresh, ads: (DATA && DATA.ads) || ADS_FALLBACK, snap: true };
     if (snap.runs && snap.runs.length && (!Array.isArray(RUNS) || RUNS_FROM)) { RUNS = snap.runs.filter(r => !RUN_SKIP.test(r.name)).sort((a, b) => b.at.localeCompare(a.at)); RUNS_FROM = "모음"; runsAt = Date.now(); }
@@ -641,7 +644,7 @@ function render() {
   if (ls.get(KEY)) { ls.del(KEY); ls.del(PIN); }   // 예전 평문 키가 남아 있으면 지우고 다시 등록(안전 전환)
   if (!ls.get(VAULT)) return viewSetup();
   if (!unlocked) return viewPin();
-  if (!DATA) { const c = ls.get(CACHE); if (c) { try { DATA = JSON.parse(c); } catch (e) {} } if (DATA && !busy && !snapTried && CITIES.some(x => (DATA.city[x.k] || {}).err)) setTimeout(loadSnap, 30); if (!DATA && !busy && !snapTried) { loadSnap().then(() => { if (!DATA && !busy) loadAll(); }); } else if (!DATA && !busy) { loadAll(); } else if (DATA && !busy && Date.now() - DATA.at > 20 * 60e3 && !snapTried) setTimeout(() => loadSnap().then(() => { if (DATA && Date.now() - DATA.at > 40 * 60e3 && !busy) loadAll(); }), 50); }
+  if (!DATA) { const c = ls.get(CACHE); if (c) { try { DATA = JSON.parse(c); } catch (e) {} } if (DATA && (!DATA.city || CITIES.some(x => !DATA.city[x.k]))) { DATA = null; ls.del(CACHE); }   /* 296b: 이 기기에 남은 옛 숫자에 지금 지역이 빠져 있으면 버리고 새로 읽음 */ if (DATA && !busy && !snapTried && CITIES.some(x => (DATA.city[x.k] || {}).err)) setTimeout(loadSnap, 30); if (!DATA && !busy && !snapTried) { loadSnap().then(() => { if (!DATA && !busy) loadAll(); }); } else if (!DATA && !busy) { loadAll(); } else if (DATA && !busy && Date.now() - DATA.at > 20 * 60e3 && !snapTried) setTimeout(() => loadSnap().then(() => { if (DATA && Date.now() - DATA.at > 40 * 60e3 && !busy) loadAll(); }), 50); }
   pcWas = isPC(); return renderPC();   // PC·휴대폰 같은 화면 구성 (휴대폰은 위쪽 버튼·한 줄 배치)
   $app.className = "wrap"; pcWas = false;
   const head = `<header><div class="logo" role="img" aria-label="효숲 로고">효</div><div><h1>효숲 관리자</h1><div class="sub">대전 ${CITIES.length}개 구 ${DATA ? "· " + new Date(DATA.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) + " 기준" : ""}</div></div><div class="sp"></div>
