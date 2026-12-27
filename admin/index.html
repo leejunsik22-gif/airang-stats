@@ -613,8 +613,12 @@ async function loadAll() {
 function dayCount(hits, path, y) { const h = hits.find(x => x.path === path); return h ? ((h.stats || []).find(s => s.day === y) || {}).daily || 0 : 0; }
 function opens(hits, y) { return hits.filter(h => /^방문-열기-\d+$/.test(h.path)).reduce((a, h) => a + (((h.stats || []).find(s => s.day === y) || {}).daily || 0), 0); }
 /* 296b(피트 v02): 화면마다 기준이 달라지지 않게 '못 쓰는 구' 판정을 한곳에서 — 못 읽음(err) · 지난 숫자(stale) · 전체 기록 없음 */
+let expKey = "";
+setInterval(() => { if (!DATA || !DATA.city || busy || !ls.get(VAULT)) return; const k = CITIES.filter(c => DATA.city[c.k] && cityOld(c)).map(c => c.k).join(); if (k !== expKey) { expKey = k; render(); } }, 60e3);   /* 296b(피트 v03): 열어 둔 화면도 1분마다 3시간 지남을 확인해 '—'로 바꿈(바뀔 때만 그림) */
 function allEmpty() { return CITIES.every(x => !(((DATA.city[x.k] || {}).hits) || []).length); }
-function cityBad(c) { const d = DATA.city[c.k]; return !d ? "불러오는 중" : d.err || (d.stale ? "지난 숫자 · " + d.stale : "") || (allEmpty() ? "기록 없음 · 다시 읽기 필요" : ""); }
+function cityAt(c) { const d = DATA.city[c.k] || {}; return d.at || DATA.at || 0; }
+function cityOld(c) { const d = DATA.city[c.k]; return !!d && !d.err && Date.now() - cityAt(c) > SNAP_MAX_AGE; }   /* 296b(피트 v03): 화면을 열어 둔 채로도 마지막 성공 뒤 3시간이 지나면 못 씀 */
+function cityBad(c) { const d = DATA.city[c.k]; return !d ? "불러오는 중" : d.err || (cityOld(c) ? "3시간 지난 숫자 · 새로고침 필요" : "") || (d.stale ? "지난 숫자 · " + d.stale : "") || (allEmpty() ? "기록 없음 · 다시 읽기 필요" : ""); }
 function cityStats(c) {
   const d = (DATA.city[c.k] || {}), hits = d.hits || [];
   const ds = days7(), t = ds[6].y, y = ds[5].y;
@@ -628,16 +632,18 @@ function cityStats(c) {
 }
 // 296: 못 읽은 통계를 "0명"으로 보이지 않게 — 화면에 쓸 상태를 한곳에서 정한다
 function visitState() {
-  const D = c => DATA.city[c.k], miss = CITIES.filter(c => !D(c) || D(c).err), stale = CITIES.filter(c => D(c) && !D(c).err && D(c).stale);
+  const D = c => DATA.city[c.k], expd = CITIES.filter(c => cityOld(c)), miss = CITIES.filter(c => !D(c) || D(c).err), stale = CITIES.filter(c => D(c) && !D(c).err && !cityOld(c) && D(c).stale);   /* 296b(피트 v03): 3시간 지난 구도 못 쓰는 구로 셈 */
   const msgs = [...miss.map(c => (D(c) || {}).err), ...stale.map(c => D(c).stale)].filter(Boolean), key = msgs.some(m => /권한/.test(m));
   const server = !key && msgs.some(m => /서버 오류/.test(m)), conn = !key && !server && msgs.length > 0;   /* 296b(피트): 키 거절 · 서버 오류 · 연결 실패 · 기록 없음을 나눠 안내 */
-  const why = key ? "키 확인 필요" : server ? "통계 서버 오류" : "연결 확인 필요";
+  const why = key ? "키 확인 필요" : server ? "통계 서버 오류" : msgs.length ? "연결 확인 필요" : "새로고침 필요";
+  const okC = CITIES.filter(c => !cityBad(c)), got = okC.length ? `읽은 구 ${okC.length}/${CITIES.length}곳: ${okC.map(c => c.name).join("·")}` : "";   /* 296b(피트 v03): 부분합이면 어느 구를 더했는지 적음 */
   const empty = !miss.length && CITIES.every(c => !(D(c).hits || []).length);   // 시작부터 지금까지 기록이 하나도 없으면 진짜 0으로 단정하지 않는다
   const old = !stale.length && !busy && kstYmd(new Date(DATA.at)) !== kstYmd(new Date());   // 어제 이전에 모은 숫자
   if (miss.length === CITIES.length) return busy && !msgs.length ? { none: 1, wait: 1, note: "읽는 중…" } : { none: 1, key, server, conn, note: "못 읽음 · " + why };
+  if (!okC.length && !busy) return { none: 1, key, server, conn, expd: expd.length === CITIES.length ? 1 : 0, note: (expd.length ? "3시간 지난 숫자 · " : "못 읽음 · ") + why };   /* 296b(피트 v03): 5개 구 모두 못 쓰면 대시보드도 — */
   if (empty) return { none: 1, key: 1, empty: 1, note: "기록 없음 · 다시 읽기 필요" };
-  if (miss.length) return { part: 1, key, server, conn, note: busy && !msgs.length ? "읽는 중…" : `${miss.length}곳 못 읽음 · ${why}` };
-  if (stale.length) return { part: 1, key, server, conn, note: `${stale.length}곳 지난 숫자 · ${why}` };   /* 296b(피트 v02): 지난 숫자 구는 다른 화면처럼 빼고 읽은 구만 더함 */
+  if (miss.length) return { part: 1, key, server, conn, got, note: busy && !msgs.length ? "읽는 중…" : `${miss.length}곳 못 읽음 · ${why}` };
+  if (stale.length || expd.length) return { part: 1, key, server, conn, got, note: `${stale.length + expd.length}곳 지난 숫자 · ${why}` };   /* 296b(피트 v02): 지난 숫자 구는 다른 화면처럼 빼고 읽은 구만 더함 */
   return old ? { old: 1, note: "지난 숫자 · 새로고침 필요" } : {};
 }
 function freshLevel(v, hours) {
@@ -676,8 +682,8 @@ function setTab(k) { tab = k; try { sessionStorage.setItem("airang.admin.tab", k
 function lock() { unlocked = false; SESS = null; render(); }
 
 function kpi(label, v, unit, prev) {
-  const d = prev === undefined ? "" : v - prev;
-  return `<div class="card"><div class="k">${label}</div><div class="v">${fmt(v)}<small>${unit}</small></div>${d === "" ? "" : `<div class="delta ${d >= 0 ? "up" : "down"}">어제보다 ${d >= 0 ? "+" : ""}${fmt(d)}</div>`}</div>`;
+  const d = prev === undefined || v == null || prev == null ? "" : v - prev;   /* 296b: 못 읽은 값은 단위 없이 — */
+  return `<div class="card"><div class="k">${label}</div><div class="v">${fmt(v)}${v == null ? "" : `<small>${unit}</small>`}</div>${d === "" ? "" : `<div class="delta ${d >= 0 ? "up" : "down"}">어제보다 ${d >= 0 ? "+" : ""}${fmt(d)}</div>`}</div>`;
 }
 // 막대 = 그날 전체 방문 (30분 기준 횟수)
 function bars(week, tall) {
@@ -687,8 +693,8 @@ function bars(week, tall) {
 }
 function viewHome() {
   const S = CITIES.map(c => [c, cityStats(c)]);
-  const sum = f => S.reduce((a, [, s]) => a + (s[f] || 0), 0);
-  const adClicks = S.reduce((a, [, s]) => a + s.ad.reduce((b, h) => b + h.count, 0), 0);
+  const allBad = S.every(([, s]) => s.bad), sum = f => allBad ? null : S.reduce((a, [, s]) => a + (s[f] || 0), 0);
+  const adClicks = allBad ? null : S.reduce((a, [, s]) => a + s.ad.reduce((b, h) => b + h.count, 0), 0);
   return `<div class="grid kpis">${kpi("오늘 방문한 사람", sum("today"), "명", sum("yest"))}${kpi("오늘 방문 · 30분 기준", sum("opT"), "회", sum("opY"))}${kpi("최근 7일 방문 · 30분 기준", sum("o7"), "회")}${kpi("광고 누름 · 30일", adClicks, "회")}</div>
   <h2>전체 방문 <span class="sub" style="font-weight:500">7개 도시 합 · 최근 14일 · 30분 기준 횟수</span></h2>
   <div class="card">${bars(days7(14).map(x => ({ ...x, o: S.reduce((a, [c]) => a + opens((DATA.city[c.k] || {}).hits || [], x.y), 0), v: S.reduce((a, [c]) => a + dayCount((DATA.city[c.k] || {}).hits || [], "방문-하루", x.y), 0) })), true)}
@@ -765,7 +771,7 @@ function periodBox() {
     <div class="lg">${SIDO_LIST.map(x => `<span><i style="background:${SIDO_COLOR[x]}"></i>${x} ${fmt(sid(x))}</span>`).join("")}</div>
     <h3 style="margin:16px 0 6px">도시별 누적</h3>
     <div class="pdlist">${rows.map((r, i) => `<div><span>${i + 1}</span><b>${r.c.name}</b><span class="tag ${tagCls(r.c)}">${sidoOf(r.c)}</span><u><i style="width:${V ? r.v / rows[0].v * 100 : 0}%;background:${(typeof COLOR !== "undefined" && COLOR[r.c.k]) || "#4B5BF0"}"></i></u><b class="num">${fmt(r.v)}</b><span class="sub">${r.bad ? "못 읽음" : (V ? Math.round(r.v / V * 100) : 0) + "%"} · 새로 ${fmt(r.n)}${r.ad ? " · 광고 " + fmt(r.ad) : ""}</span></div>`).join("")}</div>
-    ${rows.some(r => r.bad) ? `<p class="legend" style="margin:8px 0 0;color:var(--coral-ink)">방문 통계를 못 읽은 구는 '—'로 표시하고, 합계는 읽은 구만 더했어요(0명이라는 뜻이 아니에요).</p>` : ""}<p class="legend" style="margin:8px 0 0">누적 방문 = 날마다 '그날 들어온 사람'을 더한 값이에요 (같은 사람이 이틀 오면 2). 처음 온 사람 = 이 기기에서 처음 연 수.</p></div>`;
+    ${rows.some(r => r.bad) ? `<p class="legend" style="margin:8px 0 0;color:var(--coral-ink)">방문 통계를 못 읽은 구는 '—'로 표시하고, 합계는 읽은 구만 더했어요(0명이라는 뜻이 아니에요). 더한 구: ${rows.filter(r => !r.bad).map(r => r.c.name).join("·") || "없음"} (${rows.filter(r => !r.bad).length}/${rows.length}곳)</p>` : ""}<p class="legend" style="margin:8px 0 0">누적 방문 = 날마다 '그날 들어온 사람'을 더한 값이에요 (같은 사람이 이틀 오면 2). 처음 온 사람 = 이 기기에서 처음 연 수.</p></div>`;
 }
 let refSido = "경기";
 try { refSido = sessionStorage.getItem("airang.admin.refsido") || refSido; } catch (e) {}
@@ -825,8 +831,8 @@ function viewApps() {
 // ───── 한 화면: 위 전체 숫자 · 도시 버튼(오늘 방문·수집 점) · 왼쪽 앱 화면 · 오른쪽 그 도시 방문·유입·광고·수집 ─────
 function viewOne() {
   const S = CITIES.map(c => [c, cityStats(c)]);
-  const sum = f => S.reduce((a, [, s]) => a + (s[f] || 0), 0);
-  const adAll = S.reduce((a, [, s]) => a + s.ad.reduce((b, h) => b + h.count, 0), 0);
+  const allBad = S.every(([, s]) => s.bad), sum = f => allBad ? null : S.reduce((a, [, s]) => a + (s[f] || 0), 0);
+  const adAll = allBad ? null : S.reduce((a, [, s]) => a + s.ad.reduce((b, h) => b + h.count, 0), 0);
   const bad = CITIES.filter(c => cityHealth(c) !== "ok").length;
   const c = CITIES.find(x => x.k === appCity) || CITIES[0], s = cityStats(c), f = DATA.fresh[c.k] || {};
   const chip = ([x, st]) => { const hl = cityHealth(x); return `<button class="chip ${x.k === c.k ? "on" : ""}" onclick="pickApp('${x.k}')"><span class="dot ${hl === "ok" ? "" : hl}"></span>${x.name} <small>${fmt(st.today)}</small></button>`; };
@@ -1145,10 +1151,10 @@ function reportPanel() {   // 운영 보고서(주간 요약) — 실제 값만,
   const pend = RV ? CITIES.reduce((a, c) => a + ((((RV[c.k] || {}).pending) || []).length), 0) : null;
   const m = MON && !MON.none ? MON.summary : null;
   const v = x => x == null ? "—" : fmt(x);
-  const d = new Date(), ymd = d.toISOString().slice(0, 10);
-  const text = `[효숲 대전 운영 보고 ${ymd}]\n방문: 오늘 ${v(today)}명 · 7일 ${v(w7)}명 (GoatCounter)\n자동 작업(7일): 성공 ${v(ok7)} · 실패 ${v(bad7)} (GitHub Actions)\n검문: 공개 ${v(pub)} · 보류 ${v(hold)} · 검사 실패 ${v(fail)} (파일, 5구 합)\n재검증 대기: ${v(pend)}건\n감시: 장애 ${m ? m["장애"] : "—"} · 검증 필요 ${m ? m["검증 필요"] : "—"} · 공개 보류 ${m ? m["공개 보류"] : "—"} · 복구 7일 ${m ? m["복구 완료(7일)"] : "—"}${MON && MON.none ? " (감시 미적용)" : ""}\n`;
+  const d = new Date(), ymd = d.toISOString().slice(0, 10), part = S && S.length < CITIES.length ? ` — 읽은 구 ${S.length}/${CITIES.length}곳(${S.map(([c]) => c.name).join("·")})만 더함` : "";   /* 296b(피트 v03): 부분합 범위 표시 */
+  const text = `[효숲 대전 운영 보고 ${ymd}]\n방문: 오늘 ${v(today)}${today == null ? "" : "명"} · 7일 ${v(w7)}${w7 == null ? "" : "명"} (GoatCounter)${part}\n자동 작업(7일): 성공 ${v(ok7)} · 실패 ${v(bad7)} (GitHub Actions)\n검문: 공개 ${v(pub)} · 보류 ${v(hold)} · 검사 실패 ${v(fail)} (파일, 5구 합)\n재검증 대기: ${v(pend)}건\n감시: 장애 ${m ? m["장애"] : "—"} · 검증 필요 ${m ? m["검증 필요"] : "—"} · 공개 보류 ${m ? m["공개 보류"] : "—"} · 복구 7일 ${m ? m["복구 완료(7일)"] : "—"}${MON && MON.none ? " (감시 미적용)" : ""}\n`;
   return `<div class="pcard" style="margin-bottom:14px"><div class="hd"><h3>운영 보고서(주간 요약)</h3>${LIVE}<span class="sp"></span><span class="sub">실제 값만 · 못 읽은 것은 '—'</span></div>
-    <div class="board"><div class="bcard"><div class="k">방문 7일</div><div class="v">${v(w7)}</div><div class="bl">오늘 ${v(today)}명</div></div><div class="bcard"><div class="k">자동 작업 7일</div><div class="v" style="color:${bad7 ? "var(--warn-c)" : "var(--ok-c)"}">${v(ok7)}<small style="font-size:13px;color:var(--muted)"> 성공</small></div><div class="bl">실패 ${v(bad7)}</div></div><div class="bcard"><div class="k">검문(파일)</div><div class="v">${v(pub)}<small style="font-size:13px;color:var(--muted)"> 공개</small></div><div class="bl">보류 ${v(hold)} · 실패 ${v(fail)}</div></div><div class="bcard"><div class="k">재검증 대기</div><div class="v" style="color:${pend ? "var(--warn-c)" : "var(--ok-c)"}">${v(pend)}</div><div class="bl">${m ? `장애 ${m["장애"]} · 검증 필요 ${m["검증 필요"]}` : "감시 —"}</div></div></div>
+    <div class="board"><div class="bcard"><div class="k">방문 7일</div><div class="v">${v(w7)}</div><div class="bl">오늘 ${v(today)}${today == null ? "" : "명"}${part ? ` · ${S.length}/${CITIES.length}곳만` : ""}</div></div><div class="bcard"><div class="k">자동 작업 7일</div><div class="v" style="color:${bad7 ? "var(--warn-c)" : "var(--ok-c)"}">${v(ok7)}<small style="font-size:13px;color:var(--muted)"> 성공</small></div><div class="bl">실패 ${v(bad7)}</div></div><div class="bcard"><div class="k">검문(파일)</div><div class="v">${v(pub)}<small style="font-size:13px;color:var(--muted)"> 공개</small></div><div class="bl">보류 ${v(hold)} · 실패 ${v(fail)}</div></div><div class="bcard"><div class="k">재검증 대기</div><div class="v" style="color:${pend ? "var(--warn-c)" : "var(--ok-c)"}">${v(pend)}</div><div class="bl">${m ? `장애 ${m["장애"]} · 검증 필요 ${m["검증 필요"]}` : "감시 —"}</div></div></div>
     <textarea readonly style="width:100%;min-height:150px;margin-top:10px;font:13px/1.6 ui-monospace,monospace;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--ivory-2);color:var(--ink)">${esc(text)}</textarea>
     <div class="row2" style="margin-top:8px"><button class="btn soft" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.closest('.pcard').querySelector('textarea').value).then(()=>alert('복사했어요'))">보고 문장 복사</button></div></div>`;
 }
@@ -1317,11 +1323,11 @@ function renderPC() {
     var errBox = errC.length ? `<div class="pcard" style="border:2px solid #E8553F;margin-bottom:14px"><b style="color:#C93D22">통계를 못 읽은 도시 ${errC.length}곳</b> <button class="btn soft" style="margin-left:8px;height:30px" onclick="snapTried=false;loadSnap()">15분 전 모음으로 보기</button>
       <div style="font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.7">${errC.map(c => `${c.name}: ${esc(DATA.city[c.k].err)}`).join("<br>")}</div></div>` : "";
     const adAll = S.reduce((a, [, s]) => a + s.ad.reduce((b, h) => b + h.count, 0), 0);
-    const new30 = CITIES.reduce((t, c) => t + days7(30).reduce((a, x) => a + dayCount((DATA.city[c.k] || {}).hits || [], "방문-새로", x.y), 0), 0);
+    const new30 = CITIES.filter(c => !cityBad(c)).reduce((t, c) => t + days7(30).reduce((a, x) => a + dayCount((DATA.city[c.k] || {}).hits || [], "방문-새로", x.y), 0), 0);
     const pct = (a, b) => b ? Math.round((a - b) / b * 100) : 0, d1 = pct(sum("today"), sum("yest"));
     const worst = CITIES.filter(c => cityHealth(c) !== "ok").map(c => c.name);
     const vs = visitState(), vn = (n, u) => vs.none ? `<span aria-label="${vs.wait ? "읽는 중" : "못 읽음"}">—</span>` : `${fmt(n)}<small>${u}</small>`, vd = (t, cls = "light") => vs.note ? `<div class="d" style="color:${vs.wait ? "var(--muted)" : "var(--coral-ink)"}">${vs.note}</div>` : `<div class="d ${cls}">${t}</div>`;
-    const vfix = vs.note && !vs.wait ? `<div class="pcard vfix"><b>${vs.none ? "방문 통계를 읽지 못했어요. 0명이라는 뜻이 아니에요." : vs.part ? "일부 구의 방문 통계가 빠졌어요. 아래 숫자는 읽은 구만 더한 값이에요." : "아래는 지난번에 읽은 숫자예요. 지금 숫자와 다를 수 있어요."}</b>${vs.empty ? `<p class="sub" style="margin:8px 0 0">이 기기에 받아 둔 방문 기록이 비어 있어요. '이 기기 통계 기억 지우고 다시 읽기'를 눌러 주세요. 그래도 0이면 통계 키를 확인해 주세요.</p>` : vs.key ? `<p class="sub" style="margin:8px 0 0">이 기기에 넣어 둔 GoatCounter 키가 거절됐어요. 패드에서 쓰는 것과 같은 '통계 읽기' 키를 다시 넣어 주세요.</p>` : vs.server ? `<p class="sub" style="margin:8px 0 0">통계 서버(GoatCounter)가 오류를 돌려줬어요. 잠시 뒤 '다시 읽기'를 눌러 주세요.</p>` : vs.conn ? `<p class="sub" style="margin:8px 0 0">통계 서버(goatcounter.com)에 연결하지 못했어요. 인터넷 연결을 확인해 주세요. 이 기기에서만 계속되면 다른 브라우저(예: 크롬)로 열거나, 브라우저의 광고 차단·추적 방지를 이 주소에서 꺼 보세요.</p>` : ""}<div class="row2"><button class="btn soft" onclick="refreshAll()" ${busy ? "disabled" : ""}>다시 읽기</button><button class="btn soft" onclick="resetStatsCache()" ${busy ? "disabled" : ""}>이 기기 통계 기억 지우고 다시 읽기</button>${vs.key ? `<button class="btn soft" onclick="pcGo('security')">통계 키 확인하기 ›</button>` : ""}</div></div>` : "";
+    const vfix = vs.note && !vs.wait ? `<div class="pcard vfix"><b>${vs.none && vs.expd ? "마지막으로 읽은 지 3시간이 지나 숫자를 쓰지 않아요. '다시 읽기'를 눌러 주세요." : vs.none ? "방문 통계를 읽지 못했어요. 0명이라는 뜻이 아니에요." : vs.part ? "일부 구의 방문 통계가 빠졌어요. 아래 숫자는 읽은 구만 더한 값이에요." : "아래는 지난번에 읽은 숫자예요. 지금 숫자와 다를 수 있어요."}</b>${vs.got ? `<p class="sub" style="margin:6px 0 0">${esc(vs.got)}</p>` : ""}${vs.empty ? `<p class="sub" style="margin:8px 0 0">이 기기에 받아 둔 방문 기록이 비어 있어요. '이 기기 통계 기억 지우고 다시 읽기'를 눌러 주세요. 그래도 0이면 통계 키를 확인해 주세요.</p>` : vs.key ? `<p class="sub" style="margin:8px 0 0">이 기기에 넣어 둔 GoatCounter 키가 거절됐어요. 패드에서 쓰는 것과 같은 '통계 읽기' 키를 다시 넣어 주세요.</p>` : vs.server ? `<p class="sub" style="margin:8px 0 0">통계 서버(GoatCounter)가 오류를 돌려줬어요. 잠시 뒤 '다시 읽기'를 눌러 주세요.</p>` : vs.conn ? `<p class="sub" style="margin:8px 0 0">통계 서버(goatcounter.com)에 연결하지 못했어요. 인터넷 연결을 확인해 주세요. 이 기기에서만 계속되면 다른 브라우저(예: 크롬)로 열거나, 브라우저의 광고 차단·추적 방지를 이 주소에서 꺼 보세요.</p>` : ""}<div class="row2"><button class="btn soft" onclick="refreshAll()" ${busy ? "disabled" : ""}>다시 읽기</button><button class="btn soft" onclick="resetStatsCache()" ${busy ? "disabled" : ""}>이 기기 통계 기억 지우고 다시 읽기</button>${vs.key ? `<button class="btn soft" onclick="pcGo('security')">통계 키 확인하기 ›</button>` : ""}</div></div>` : "";
     body = statusBoard() + opsPanel() + errBox + gatePanel() + regionPanel() + opsLogPanel() + evidencePanel() + `<div class="hd" style="margin:0 0 8px"><h3>방문 통계</h3></div>${vfix}<div class="pkpis">
       <div class="pcard"><div class="k">오늘 방문한 사람</div><div class="v">${vs.old ? "—" : vn(sum("today"), "명")}</div>${vd(`어제(${fmt(sum("yest"))})보다 ${d1 >= 0 ? "+" : ""}${d1}%`, d1 >= 0 ? "up" : "dn")}</div>
       <div class="pcard"><div class="k">최근 7일 방문</div><div class="v">${vn(sum("w7"), "명")}</div>${vd(`하루 평균 ${fmt(Math.round(sum("w7") / 7))}명`)}</div>
