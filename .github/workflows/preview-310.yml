@@ -73,7 +73,7 @@ jobs:
             h=$(curl -s $B/$g/)
             chk "$g 화면 열림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/)" 200
             chk "$g 시험 띠" "$(echo "$h" | grep -c '시험 주소 · 운영 아님' || true)" 1
-            chk "$g 자료 주소 ./data/" "$(echo "$h" | grep -c '"./data/"' || true)" 1
+            chk "$g 자료 주소 ./data/" "$(echo "$h" | grep -c 'const RAW = "./data/"' || true)" 1
             chk "$g 운영 자료 주소 안 씀" "$(echo "$h" | grep -c "/main/data/$g/" || true)" 0
             chk "$g 학원 자료" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/data/academies.json)" 200
             chk "$g 상태 파일" "$(curl -s -o /dev/null -w '%{http_code}' $B/$g/data/_status.json)" 200
