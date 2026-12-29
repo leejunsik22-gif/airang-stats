@@ -930,6 +930,9 @@ function pcSearch(v) { pcQ = v.trim(); const t = document.getElementById("pctabl
 const REPOS = ["leejunsik22-gif/airang-cities", "leejunsik22-gif/airang-stats"];
 const RUN_SKIP = /^(relay|stats|speedcheck|cors|cfcheck|dnscheck|gccheck|probe|diag|notify-test|preview|code-check|daegu-staging)/;   // 236: 시험·미리보기 작업은 운영 오류 집계에서 뺌(대표 지시 2026-12-15)
 /* 313 v03(피트 v02 보완): 출처마다 마지막 성공 시각(ok)과 최근 시도(tryAt·busy·fail·stale) 따로 — 실패하면 ok 를 앞당기지 않음 */
+/* 313 v04(피트 v03): 출처 읽기에 제한 시간 — 응답이 끝나지 않아도 실패로 기록하고 busy 를 풂(남은 타이머는 끝난 요청엔 영향 없음) */
+let ISS_TIMEOUT = 20e3;
+function tfetch(u, o = {}) { const ac = new AbortController(); setTimeout(() => ac.abort(), ISS_TIMEOUT); return fetch(u, { ...o, signal: ac.signal }); }
 const SRC = {}; ["runs", "mon", "gates", "rv", "chg"].forEach(k => SRC[k] = { ok: 0, tryAt: 0, busy: false, fail: "", stale: [] });
 function srcTry(k) { const v = SRC[k]; v.tryAt = Date.now(); v.busy = true; }
 function srcDone(k, fail, stale) { const v = SRC[k]; v.busy = false; v.fail = fail || ""; v.stale = stale || []; if (!v.fail) v.ok = Date.now(); }
@@ -941,10 +944,10 @@ async function loadRuns(force) {
   runsAt = Date.now(); srcTry("runs");
   let list = null, why = "";
   try {
-    const all = await Promise.all(REPOS.map(r => fetch(`https://api.github.com/repos/${r}/actions/runs?per_page=40`).then(x => x.ok ? x.json() : Promise.reject("GitHub " + x.status))));
+    const all = await Promise.all(REPOS.map(r => tfetch(`https://api.github.com/repos/${r}/actions/runs?per_page=40`).then(x => x.ok ? x.json() : Promise.reject("GitHub " + x.status))));
     list = all.flatMap((j, i) => (j.workflow_runs || []).map(w => ({ repo: REPOS[i].split("/")[1], name: w.name, title: w.display_title, st: w.status, ok: w.conclusion, at: w.created_at, url: w.html_url })));
   } catch (e) { why = String(e); }
-  if (!list) try { list = await fetch("https://raw.githubusercontent.com/leejunsik22-gif/airang-stats/main/data/runs.json", { cache: "no-cache" }).then(x => x.ok ? x.json() : Promise.reject("runs.json " + x.status)); RUNS_FROM = "매시간 기록"; }
+  if (!list) try { list = await tfetch("https://raw.githubusercontent.com/leejunsik22-gif/airang-stats/main/data/runs.json", { cache: "no-cache" }).then(x => x.ok ? x.json() : Promise.reject("runs.json " + x.status)); RUNS_FROM = "매시간 기록"; }
     catch (e) { why += " / " + e; }
   runsBusy = false;
   if (!list && Array.isArray(RUNS)) { srcDone("runs", "다시 읽기 실패 — 이전 기록 표시 중"); if (isPC() && unlocked) render(); return; }   /* 313 v03: 이전 기록은 참고로만, 확인됨 아님 */
@@ -1050,15 +1053,15 @@ function mergeCity(k, prev, rs) { const out = {}, stale = []; let got = 0;
   rs.forEach(([c, v]) => { if (v !== null && v !== undefined) { got++; out[c] = v; } else if (prev && prev[c] !== null && prev[c] !== undefined) { out[c] = prev[c]; stale.push(nameOf(c)); } else out[c] = null; });
   srcDone(k, !got ? "다시 읽기 실패" : stale.length ? "일부 구 다시 읽기 실패" : "", stale); return out; }
 function loadGates() { if (gatesLoading) return; gatesLoading = true; srcTry("gates");
-  return Promise.all(CITIES.map(c => fetch(c.raw + "_status.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null).then(j => [c.k, j])))
+  return Promise.all(CITIES.map(c => tfetch(c.raw + "_status.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null).then(j => [c.k, j])))
     .then(rs => { GATES = mergeCity("gates", GATES, rs); if (!SRC.gates.fail) GATES_AT = Date.now(); gatesLoading = false; if (unlocked) render(); }); }
 // ───── 026 관리자 9구역 패널(실제 운영 데이터만, 가상 숫자 없음) ─────
 let RV_AT = 0, CHG_AT = 0, MON_AT = 0;
 let RV = null, rvLoading = false, CHG = null, chgLoading = false, INC = null, incLoading = false, APV = null;
 async function fetchRaw(path) {   // 앱이 읽는 main 먼저, 없으면 저장소 기본 가지(자동 작업이 쌓는 곳)
-  const get = b => fetch(`https://raw.githubusercontent.com/${CITIES_REPO}/${b}/${path}`, { cache: "no-cache" }).then(r => r.ok ? r.json().then(j => [b, j]) : null).catch(() => null);
+  const get = b => tfetch(`https://raw.githubusercontent.com/${CITIES_REPO}/${b}/${path}`, { cache: "no-cache" }).then(r => r.ok ? r.json().then(j => [b, j]) : null).catch(() => null);
   let got = await get("main"); if (got) return got;
-  if (!fetchRaw.def) { fetchRaw.def = await fetch(`https://api.github.com/repos/${CITIES_REPO}`).then(r => r.ok ? r.json() : {}).then(j => j.default_branch || "").catch(() => ""); }
+  if (!fetchRaw.def) { fetchRaw.def = await tfetch(`https://api.github.com/repos/${CITIES_REPO}`).then(r => r.ok ? r.json() : {}).then(j => j.default_branch || "").catch(() => ""); }
   if (fetchRaw.def && fetchRaw.def !== "main") got = await get(fetchRaw.def);
   return got;
 }
@@ -1186,8 +1189,8 @@ function reportPanel() {   // 운영 보고서(주간 요약) — 실제 값만,
 // ───── 상태판(2026-11-03 저녁, 024): airang-cities ops/monitor.json(매시간 감시) — 현재 장애 / 복구 완료 / 검증 필요 / 공개 보류를 한 칸씩 ─────
 let MON = null, monLoading = false, monBranch = "";
 function loadMonitor() { if (monLoading) return; monLoading = true; srcTry("mon");
-  const get = (b) => fetch(`https://raw.githubusercontent.com/${CITIES_REPO}/${b}/ops/monitor.json`, { cache: "no-cache" }).then(r => r.ok ? r.json().then(j => [b, j]) : null).catch(() => null);
-  return fetch(`https://api.github.com/repos/${CITIES_REPO}`).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(async rp => {
+  const get = (b) => tfetch(`https://raw.githubusercontent.com/${CITIES_REPO}/${b}/ops/monitor.json`, { cache: "no-cache" }).then(r => r.ok ? r.json().then(j => [b, j]) : null).catch(() => null);
+  return tfetch(`https://api.github.com/repos/${CITIES_REPO}`).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(async rp => {
     const def = (rp || {}).default_branch || "";
     let got = await get("main");
     if (!got && def && def !== "main") got = await get(def);   // 감시 집계는 자동 작업이 도는 기본 가지에 쌓인다
@@ -1424,19 +1427,27 @@ const liveSrc = () => ({ data: DATA, runs: RUNS, mon: MON, gates: GATES, rv: RV,
 /* 313 v03(피트 v02): 화면을 다시 그리지 않아도 10분마다 다시 읽는 별도 타이머 — 잠금 풀린 상태·화면 보일 때만, 같은 출처 겹쳐 부르지 않음. 10분 안 쓰면 잠기는 기존 잠금은 그대로 */
 let ISS_TEST = false;   /* 가상 시험에서만 true(시안 화면은 실제로 읽지 않음) */
 const ISS_EVERY = 10 * 60e3;
-function issTick(force) {
+/* 313 v04(피트 v03): 시간이 지나거나 다시 읽기를 시작해 상태가 바뀌면 '오늘 확인할 문제' 칸만 다시 그림(바뀔 때만) */
+let issSigLast = "", issPainting = false;
+const issSig = r => r.st.map(x => x.name + ":" + x.s).join("|") + "#" + r.items.map(x => x.lv + x.t).join("|") + "#" + r.allOk;
+function issRepaint() { if (issPainting) return false; const el = document.getElementById("iss313"); if (!el) return false;
+  const sig = issSig(issuesFrom(liveSrc())); if (sig === issSigLast) return false;
+  issPainting = true; try { const w = document.createElement("div"); w.innerHTML = issuePanel(); el.replaceWith(w.firstElementChild); } finally { issPainting = false; } return true; }
+function issTick(force, noPaint) {
   if ((DEMO && !ISS_TEST) || !unlocked || document.hidden) return 0;
   const n = Date.now(), due = k => !SRC[k].busy && (force || !SRC[k].tryAt || n - SRC[k].tryAt >= ISS_EVERY); let c = 0;
   if (due("mon") && !monLoading) { loadMonitor(); c++; } if (due("gates") && !gatesLoading) { loadGates(); c++; }
   if (due("rv") && !rvLoading) { loadReverify(); c++; } if (due("chg") && !chgLoading) { loadChanges(); c++; }
   if (due("runs") && !runsBusy) { loadRuns(true); c++; }
+  if (!noPaint && !(DEMO && ISS_CASE)) issRepaint();
   return c; }
 setInterval(issTick, 30e3);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) issTick(true); });   /* 다시 보이면 바로(잠겨 있으면 풀린 뒤 첫 화면에서) */
 function issuePanel() {
   const src = DEMO && ISS_CASE ? ISS_CASE : liveSrc();
-  issTick();
-  const { items, na, wait, st, allOk } = issuesFrom(src), nb = items.filter(x => x.lv === "문제").length, nw = items.length - nb;
+  issTick(false, true);
+  const R0 = issuesFrom(src); if (!(DEMO && ISS_CASE)) issSigLast = issSig(R0);
+  const { items, na, wait, st, allOk } = R0, nb = items.filter(x => x.lv === "문제").length, nw = items.length - nb;
   const head = `<div class="hd" style="margin:0 0 4px"><h3 style="margin:0">오늘 확인할 문제</h3>${items.length ? `<span class="pill p-bad">문제 ${nb}</span><span class="pill p-warn">주의 ${nw}</span>` : ""}${DEMO ? `<span class="pill p-warn">가상 자료</span>` : ""}</div>`;
   const rows = items.map(x => `<button type="button" class="iss-row ${ISS_LV[x.lv]}" onclick="pcGo('${x.go}'${x.to ? `,'${x.to}'` : ""})"><span class="lv">${x.lv}</span><span class="t">${esc(x.t)}</span><span class="go" aria-hidden="true">›</span></button>`).join("");
   const ok = items.length ? "" : allOk ? `<div class="iss-ok" role="status">✓ 오늘 확인할 문제 없음 <small style="font-weight:600">(새 문의는 접수함에서 따로 확인)</small></div>`
