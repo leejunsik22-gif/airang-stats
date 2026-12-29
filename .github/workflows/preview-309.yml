@@ -1,7 +1,7 @@
 name: preview-309 (대표 확인용 '가족에게 보내기' 단추 시험 주소 — 운영과 분리)
 # 2026-12-29 대표 지시(12:14 "시험판에만 넣어 줘. 운영에는 올리지 마") · 08 마케팅실 요청(가족에게보내기단추_시험판_요청_v01)
 # 시험 주소: https://airang-hosp-preview.pages.dev  (기존 시험용 Pages 프로젝트를 다시 씀. 운영 airang-daejeon-all·hyoforest.com 은 건드리지 않음)
-# 화면 = airang-cities preview-309 가지(fix-309-famshare = 운영 main ac95043 + 309 단추). 자료는 운영 main 공개 자료를 그대로 읽음.
+# 화면 = airang-cities preview-309 가지(fix-309-famshare v02 — 피트 보완 2건 반영). 자료는 운영 main 공개 자료를 그대로 읽음.
 # 시험 방문은 통계에 안 셈(통계 주소 바꿈), 검색엔진 수집 막음(noindex), 문의 관리자 화면 뺌.
 on:
   push:
