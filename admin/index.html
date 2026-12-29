@@ -1412,7 +1412,7 @@ function issuesFrom(src) {
       if (x.s === "확인 중" || x.s === "자료 없음") return;
       if (v.fail) { x.s = "갱신 지연"; x.why = v.fail; if (v.stale.length) x.miss = [...new Set([...x.miss, ...v.stale.map(c => c + "(이전 자료)")])]; }
       else if (!v.ok || now - v.ok > LAG) { x.s = "갱신 지연"; x.why = v.ok ? `마지막 성공 ${Math.round((now - v.ok) / 60e3)}분 전` : "성공 기록 없음"; }
-      else if (v.busy && now - v.ok > EVERY) { x.s = "확인 중"; x.why = "다시 읽는 중(이전 자료 표시)"; }
+      else if (v.busy) { x.s = "확인 중"; x.why = "다시 읽는 중(이전 자료 표시)"; }   /* 313 v05(피트 v04): 실제로 다시 읽는 중이면 마지막 성공이 10분 안이어도 초록 아님 */
       if (x.s === "갱신 지연") lagged.push(x); });
     if (lagged.length) add("갱신 지연", `다시 읽기 실패·지연 — 이전 자료로 보여 줌: ${lagged.map(x => x.name + (x.when ? `(마지막 성공 ${hm(x.when)})` : "")).join(", ")}`, "dash", "iss313"); }
   src1("새 문의", "자료 없음"); na.push("새 문의: 이 화면에서는 읽지 못해요(문의 접수함은 따로 로그인 — 따로 확인)");
