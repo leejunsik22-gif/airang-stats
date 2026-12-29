@@ -87,23 +87,63 @@ let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) {
     const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", e => errs.push(e.message));
     await pg.clock.install({ time: T0 }); await pg.goto("http://127.0.0.1:8913/admin/index.html?demo=1&case=ok"); await pg.waitForSelector("#iss313");
     const idle = async () => { for (let i = 0; i < 100; i++) { if (!(await pg.evaluate(() => Object.values(SRC).some(v => v.busy)))) return true; await new Promise(z => setTimeout(z, 100)); } return false; };
+    /* 가짜 시계는 10초씩 — 실제 응답이 올 때까지 기다린 뒤 다음으로(미응답 모드는 기다리지 않음) */
+    const adv = async ms => { for (let t = 0; t < ms; t += 10e3) { await pg.clock.runFor(Math.min(10e3, ms - t)); if (mode !== "hang") for (let i = 0; i < 40 && await pg.evaluate(() => Object.values(SRC).some(v => v.busy)); i++) await new Promise(z => setTimeout(z, 100)); } };
     const look = () => pg.evaluate(() => { const r = issuesFrom(liveSrc()); ISS_CASE = null; const h = issuePanel();
       return { allOk: r.allOk, st: Object.fromEntries(r.st.map(x => [x.name, x.s])), rows: r.items.map(x => x.lv + " " + x.t), green: h.includes("iss-ok"), ok: Object.fromEntries(Object.entries(SRC).map(([k, v]) => [k, v.ok])), monKept: !!(MON && !MON.none), runsKept: Array.isArray(RUNS) }; });
     const five = ["작업 기록", "감시 집계", "검문 결과", "재검증 대기", "변경 감지"];
     await pg.evaluate(() => { ISS_TEST = true; MON = null; GATES = null; RV = null; CHG = null; RUNS = null; RUNS_FROM = ""; });
     const c1 = await pg.evaluate(() => [issTick(true), issTick(true)]); ok(c1[0] === 5 && c1[1] === 0, `시계: 처음 5곳 읽기·겹쳐 부르지 않음 (${c1})`); ok(await idle(), "시계: 처음 읽기가 끝나지 않음");
     let s1 = await look(); ok(s1.allOk && s1.green && five.every(n => s1.st[n] === "확인됨"), `시계 ① 정상: 초록 아님 ${JSON.stringify(s1.st)} ${s1.rows.join(" | ")}`);
-    mode = "fail"; let n0 = calls; await pg.clock.runFor(10 * 60e3 + 31e3); ok(calls > n0, "시계 ② 다시 그리지 않아도 10분 뒤 다시 읽어야 함"); ok(await idle(), "시계 ②: 끝나지 않음");
+    mode = "fail"; let n0 = calls; await adv(10 * 60e3 + 31e3); ok(calls > n0, "시계 ② 다시 그리지 않아도 10분 뒤 다시 읽어야 함"); ok(await idle(), "시계 ②: 끝나지 않음");
     let s2 = await look(); ok(!s2.allOk && !s2.green, "시계 ② 다시 읽기 실패인데 초록 '문제 없음'"); ok(five.every(n => s2.st[n] === "갱신 지연"), `시계 ② 갱신 지연 아님 ${JSON.stringify(s2.st)}`);
     ok(s2.monKept && s2.runsKept, "시계 ② 이전 자료를 참고로 남기지 않음"); ok(Object.keys(s1.ok).every(k => s2.ok[k] === s1.ok[k]), "시계 ② 실패했는데 마지막 성공 시각이 바뀜");
     ok(s2.rows.some(x => x.startsWith("갱신 지연 다시 읽기 실패·지연")), `시계 ② 갱신 지연 줄 없음 ${s2.rows.join(" | ")}`);
-    mode = "ok"; n0 = calls; await pg.clock.runFor(10 * 60e3 + 31e3); ok(calls > n0 && await idle(), "시계 ③ 회복 다시 읽기 안 함");
+    mode = "ok"; n0 = calls; await adv(10 * 60e3 + 31e3); ok(calls > n0 && await idle(), "시계 ③ 회복 다시 읽기 안 함");
     let s3 = await look(); ok(s3.allOk && s3.green && Object.keys(s1.ok).every(k => s3.ok[k] > s1.ok[k]), `시계 ③ 회복했는데 초록 아님 ${JSON.stringify(s3.st)}`);
-    await pg.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true })); n0 = calls; await pg.clock.runFor(16 * 60e3);
+    await pg.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true })); n0 = calls; await adv(16 * 60e3);
     ok(calls === n0, "시계 ④ 화면 숨김 중에 읽음"); let s4 = await look(); ok(!s4.allOk && !s4.green && s4.st["감시 집계"] === "갱신 지연", `시계 ④ 16분 성공 없음인데 갱신 지연 아님 ${JSON.stringify(s4.st)}`);
     await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); }); ok(calls > n0 && await idle(), "시계 ⑤ 다시 보이면 바로 읽어야 함");
     let s5 = await look(); ok(s5.allOk && s5.green, "시계 ⑤ 다시 보인 뒤 회복 안 됨");
-    await pg.evaluate(() => { unlocked = false; }); n0 = calls; await pg.clock.runFor(11 * 60e3); ok(calls === n0, "시계 ⑥ 잠긴 상태에서 읽음(잠금 유지)");
+    await pg.evaluate(() => { unlocked = false; }); n0 = calls; await adv(11 * 60e3); ok(calls === n0, "시계 ⑥ 잠긴 상태에서 읽음(잠금 유지)");
     ok(errs.length === 0, `시계: JS 오류 ${errs.join(" / ")}`); await ctx.close(); }
+  /* v04 피트 v03: 이미 그려진 실제 화면(DOM)만 검사 — issuePanel 다시 부르지 않음. 정상 → 미응답 → 15분 경과 → 시간 초과 실패 → 회복 */
+  for (const long of [true, false]) { const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); let mode = "ok", calls = 0; const T0 = Date.now();
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => { const u = r.request().url(); calls++; const J = j => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(j) });
+      if (mode === "hang") return;   /* 응답을 끝내지 않음 */
+      if (/api\.github\.com\/repos\/[^/]+\/[^/?]+$/.test(u)) return J({ default_branch: "main" });
+      if (/actions\/runs/.test(u)) return J({ workflow_runs: [{ name: "daily", display_title: "", status: "completed", conclusion: "success", created_at: new Date(T0).toISOString(), html_url: "https://github.com/x/y/actions/runs/1" }] });
+      if (/ops\/monitor\.json/.test(u)) return J({ checked_at_utc: new Date(T0).toISOString(), incidents: [] });
+      if (/_status\.json/.test(u)) return J({ files: { "a.json": { label: "가상", published: true, auto_check: "통과" } } });
+      if (/_reverify\.json|approvals\//.test(u)) return J({ pending: [] });
+      if (/ops\/changes\//.test(u)) return J({ runs: [] });
+      return r.fulfill({ status: 404, body: "" }); });
+    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", e => errs.push(e.message));
+    await pg.clock.install({ time: T0 }); await pg.goto("http://127.0.0.1:8913/admin/index.html?demo=1&case=ok"); await pg.waitForSelector("#iss313");
+    const idle = async () => { for (let i = 0; i < 100; i++) { if (!(await pg.evaluate(() => Object.values(SRC).some(v => v.busy)))) return true; await new Promise(z => setTimeout(z, 100)); } return false; };
+    /* 가짜 시계는 10초씩 — 실제 응답이 올 때까지 기다린 뒤 다음으로(미응답 모드는 기다리지 않음) */
+    const adv = async ms => { for (let t = 0; t < ms; t += 10e3) { await pg.clock.runFor(Math.min(10e3, ms - t)); if (mode !== "hang") for (let i = 0; i < 40 && await pg.evaluate(() => Object.values(SRC).some(v => v.busy)); i++) await new Promise(z => setTimeout(z, 100)); } };
+    const dom = () => pg.evaluate(() => { const b = document.getElementById("iss313"); return { green: !!b.querySelector(".iss-ok"), unk: !!b.querySelector(".iss-unk"), rows: [...b.querySelectorAll(".iss-row")].map(x => x.innerText.replace(/\s+/g, " ").trim()), src: b.querySelector(".iss-src").innerText, busy: Object.values(SRC).filter(v => v.busy).length, renders: window.__R }; });
+    const tag = `화면 ${long ? "미응답 6분 제한" : "기본 20초 제한"}`;
+    await pg.evaluate(long => { ISS_TEST = true; ISS_CASE = null; MON = null; GATES = null; RV = null; CHG = null; RUNS = null; RUNS_FROM = ""; if (long) ISS_TIMEOUT = 6 * 60e3; window.__R = 0; window.__F = {}; const d0 = srcDone; srcDone = function (k, f) { if (f) window.__F[k] = f; return d0.apply(this, arguments); }; const r0 = render; render = function () { window.__R++; return r0.apply(this, arguments); }; }, long);
+    await pg.evaluate(() => issTick(true, true)); ok(await idle(), `${tag}: 처음 읽기 안 끝남`); await pg.evaluate(() => render());
+    let d = await dom(); ok(d.green && !d.unk, `${tag} ① 정상인데 화면 초록 아님 ${d.rows.join(" | ")}`);
+    mode = "hang"; await pg.evaluate(() => { window.__R = 0; });
+    if (long) {
+      await adv(10 * 60e3 + 31e3); d = await dom(); ok(d.busy === 5 && d.renders === 0, `${tag} ② 미응답 5곳·전체 다시 그리기 0 (busy ${d.busy}, 그리기 ${d.renders})`);
+      ok(!d.green && d.unk && /확인 중/.test(d.src), `${tag} ② 다시 읽는 중인데 화면에 초록 남음 — ${d.src.replace(/\n/g, " / ")}`);
+      await adv(5 * 60e3); d = await dom(); ok(d.busy === 5 && d.renders === 0, `${tag} ③ 15분 경과: 아직 미응답이어야 함 (busy ${d.busy})`);
+      ok(!d.green && d.rows.some(x => x.startsWith("갱신 지연 다시 읽기 실패·지연")) && /갱신 지연/.test(d.src), `${tag} ③ 15분 넘게 성공 없는데 화면에 갱신 지연 없음/초록 — ${d.rows.join(" | ")}`);
+      await adv(7 * 60e3); const F = await pg.evaluate(() => window.__F); d = await dom();
+      ok(["runs", "mon", "gates", "rv", "chg"].every(k => F[k]), `${tag} ④ 제한 시간 지나 5곳 모두 실패로 기록돼야 함 ${JSON.stringify(F)}`); ok(!d.green && d.rows.some(x => x.startsWith("갱신 지연")), `${tag} ④ 시간 초과 뒤 화면 초록`);
+    } else {
+      await adv(10 * 60e3 + 31e3); await adv(90e3); d = await dom(); ok(d.busy === 0, `${tag} ② 20초 제한(한 번 시도 최대 60초)인데 busy 안 풀림 (${d.busy})`);
+      ok(!d.green && d.rows.some(x => x.startsWith("갱신 지연 다시 읽기 실패·지연")) && /다시 읽기 실패/.test(d.src), `${tag} ② 시간 초과 실패가 화면에 안 보임 — ${d.rows.join(" | ")}`);
+      await adv(5 * 60e3); d = await dom(); ok(!d.green && /갱신 지연/.test(d.src), `${tag} ③ 15분 경과 화면 초록`);
+    }
+    mode = "ok"; await adv(long ? 15 * 60e3 : 10 * 60e3 + 31e3); ok(await idle(), `${tag} ⑤ 회복 읽기 안 끝남`); d = await dom();
+    ok(d.green && !d.rows.length, `${tag} ⑤ 회복했는데 화면 초록 아님 — ${d.rows.join(" | ")} / ${d.src.replace(/\n/g, " / ")}`);
+    const n0 = calls; await pg.evaluate(() => { unlocked = false; }); await adv(11 * 60e3); ok(calls === n0, `${tag} ⑥ 잠긴 상태에서 읽음`);
+    ok(errs.length === 0, `${tag}: JS 오류 ${errs.join(" / ")}`); await ctx.close(); }
   await br.close(); srv.close(); console.log("기존 넘침(운영판에도 있음):", [...known].join(" ; ")); console.log(`합계: 통과 ${pass} / 실패 ${fail}`); process.exit(fail ? 1 : 0);
 })();
