@@ -39,7 +39,7 @@ jobs:
           chk "오늘 확인할 문제 함수" "$(echo "$h" | grep -c 'function issuePanel()' || true)" 1
           chk "v02 미확인 분리(iss-unk)" "$(echo "$h" | grep -c 'class="iss-unk"' || true)" 1
           chk "v02 방문 통계 칸 id" "$(echo "$h" | grep -c 'id="sec-visit"' || true)" 1
-          chk "v03 10분 별도 타이머" "$(echo "$h" | grep -c 'function issTick(force)' || true)" 1
+          chk "v03 10분 별도 타이머" "$(echo "$h" | grep -c 'function issTick(force, noPaint)' || true)" 1
           chk "v03 출처별 성공·시도 기록" "$(echo "$h" | grep -c 'function srcDone(k, fail, stale)' || true)" 1
           chk "v04 읽기 제한 시간" "$(echo "$h" | grep -c 'function tfetch(u, o = {})' || true)" 1
           chk "v04 문제 칸만 다시 그림" "$(echo "$h" | grep -c 'function issRepaint()' || true)" 1
