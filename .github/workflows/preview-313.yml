@@ -2,6 +2,7 @@ name: preview-313 (관리자 '오늘 확인할 문제' 가상 자료 시안 — 
 # 2026-12-29 대표 지시(17:15) 관리자 문제 한눈에 보기 업그레이드 시험판. 운영 admin.hyoforest.com·admin.yml 은 건드리지 않음.
 # v02(12-29 피트 보완 3건 반영 55037d1)
 # v03(12-29 피트 v02 보완 1건 반영 21f721c)
+# v04(12-29 피트 v03 보완 1건 반영 6e6ce9c)
 # 주소: https://admin313.airang-hosp-preview.pages.dev/?demo=1&case=hold3  (기존 시험 Pages 프로젝트의 별도 가지 — main 배포 아님)
 on:
   push:
@@ -40,6 +41,8 @@ jobs:
           chk "v02 방문 통계 칸 id" "$(echo "$h" | grep -c 'id="sec-visit"' || true)" 1
           chk "v03 10분 별도 타이머" "$(echo "$h" | grep -c 'function issTick(force)' || true)" 1
           chk "v03 출처별 성공·시도 기록" "$(echo "$h" | grep -c 'function srcDone(k, fail, stale)' || true)" 1
+          chk "v04 읽기 제한 시간" "$(echo "$h" | grep -c 'function tfetch(u, o = {})' || true)" 1
+          chk "v04 문제 칸만 다시 그림" "$(echo "$h" | grep -c 'function issRepaint()' || true)" 1
           chk "시험 띠" "$(echo "$h" | grep -c '시험 주소 · 운영 아님' || true)" 1
           chk "검색 수집 막음" "$(curl -sI "$B/" | grep -ci 'x-robots-tag: noindex' || true)" 1
           chk "운영 주소 그대로(313 없음)" "$(curl -s https://airang-hosp-preview.pages.dev/entry/ | grep -c 'issuePanel' || true)" 0
