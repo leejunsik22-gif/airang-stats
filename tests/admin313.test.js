@@ -37,7 +37,7 @@ let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) {
     ok(r.first === "iss313", `${tag}: 첫 칸이 '오늘 확인할 문제'가 아님`);
     ok(r.br <= r.vw + 1, `${tag}: 문제 칸 가로 넘침 (${r.br}/${r.vw})`); if (r.sw > r.vw + 1) known.add(`${w}px·${z * 100}%: 페이지 전체 ${r.sw}/${r.vw}(운영판과 같음)`);
     ok(r.rows.every(x => x.r <= r.vw + 1 && x.sw <= x.cw + 1), `${tag}: 줄 넘침`);
-    if (ex.none) ok(r.ok && r.rows.length === 0, `${tag}: 정상인데 문제 줄이 보임`);
+    if (ex.none) ok(r.ok && r.rows.length === 0, `${tag}: 정상인데 문제 줄이 보임 — ${(r.rows||[]).join(" | ")}`);
     else if (ex.unk) { ok(!r.ok && r.unk && r.rows.length === 0, `${tag}: 다 읽지 못했는데 초록 '문제 없음'`); }
     else { ok(!r.ok, `${tag}: 문제가 있는데 '없음' 표시`); ex.has.forEach(h => ok(r.rows.some(x => x.t.includes(h)), `${tag}: '${h}' 줄 없음 — ${r.rows.map(x => x.t).join(" | ")}`));
       ok(r.rows.filter(x => /\bbad\b/.test(x.cls)).length === ex.bad, `${tag}: 문제(빨강) 수 ${r.rows.filter(x => /\bbad\b/.test(x.cls)).length} ≠ ${ex.bad}`);
@@ -144,6 +144,33 @@ let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) {
     mode = "ok"; await adv(long ? 15 * 60e3 : 10 * 60e3 + 31e3); ok(await idle(), `${tag} ⑤ 회복 읽기 안 끝남`); d = await dom();
     ok(d.green && !d.rows.length, `${tag} ⑤ 회복했는데 화면 초록 아님 — ${d.rows.join(" | ")} / ${d.src.replace(/\n/g, " / ")}`);
     const n0 = calls; await pg.evaluate(() => { unlocked = false; }); await adv(11 * 60e3); ok(calls === n0, `${tag} ⑥ 잠긴 상태에서 읽음`);
+    ok(errs.length === 0, `${tag}: JS 오류 ${errs.join(" / ")}`); await ctx.close(); }
+  /* v05 피트 v04: 재조회 시작 직후 경계 — ① 화면 다시 보임(+1분 강제 재조회) ② 정기 재조회 정확한 10분 경계. 미응답 중 실제 화면에 초록 없어야 함 */
+  for (const kind of ["force", "edge"]) { const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); let mode = "ok"; const T0 = Date.now();
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => { const u = r.request().url(); const J = j => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(j) });
+      if (mode === "hang") return;
+      if (/api\.github\.com\/repos\/[^/]+\/[^/?]+$/.test(u)) return J({ default_branch: "main" });
+      if (/actions\/runs/.test(u)) return J({ workflow_runs: [{ name: "daily", display_title: "", status: "completed", conclusion: "success", created_at: new Date(T0).toISOString(), html_url: "https://github.com/x/y/actions/runs/1" }] });
+      if (/ops\/monitor\.json/.test(u)) return J({ checked_at_utc: new Date(T0).toISOString(), incidents: [] });
+      if (/_status\.json/.test(u)) return J({ files: { "a.json": { label: "가상", published: true, auto_check: "통과" } } });
+      if (/_reverify\.json|approvals\//.test(u)) return J({ pending: [] });
+      if (/ops\/changes\//.test(u)) return J({ runs: [] });
+      return r.fulfill({ status: 404, body: "" }); });
+    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", e => errs.push(e.message));
+    await pg.clock.install({ time: T0 }); await pg.goto("http://127.0.0.1:8913/admin/index.html?demo=1&case=ok"); await pg.waitForSelector("#iss313");
+    const idle = async () => { for (let i = 0; i < 100; i++) { if (!(await pg.evaluate(() => Object.values(SRC).some(v => v.busy)))) return true; await new Promise(z => setTimeout(z, 100)); } return false; };
+    const dom = () => pg.evaluate(() => { const b = document.getElementById("iss313"); return { green: !!b.querySelector(".iss-ok"), unk: !!b.querySelector(".iss-unk"), src: b.querySelector(".iss-src").innerText, busy: Object.values(SRC).filter(v => v.busy).length }; });
+    const tag = `경계 ${kind === "force" ? "다시 보임 +1분 강제 재조회" : "정기 재조회 10분 경계"}`;
+    await pg.evaluate(() => { ISS_TEST = true; ISS_CASE = null; MON = null; GATES = null; RV = null; CHG = null; RUNS = null; RUNS_FROM = ""; ISS_TIMEOUT = 6 * 60e3; });
+    await pg.evaluate(() => issTick(true, true)); ok(await idle(), `${tag}: 처음 읽기 안 끝남`); await pg.evaluate(() => render());
+    let d = await dom(); ok(d.green, `${tag} ① 정상인데 초록 아님`);
+    mode = "hang";
+    if (kind === "force") { await pg.clock.runFor(60e3); await pg.evaluate(() => issTick(true)); }
+    else { for (let t = 0; t < 12 * 60; t += 5) { await pg.clock.runFor(5e3); if (await pg.evaluate(() => Object.values(SRC).some(v => v.busy))) break; } }   /* 정기 재조회가 막 시작된 바로 그 순간 */
+    d = await dom(); ok(d.busy === 5, `${tag} ② 5곳 다시 읽는 중이어야 함 (busy ${d.busy})`);
+    ok(!d.green && d.unk && /확인 중/.test(d.src), `${tag} ② 다시 읽는 중(마지막 성공 10분 안)인데 화면에 초록 남음 — ${d.src.replace(/\n/g, " / ")}`);
+    mode = "ok"; await pg.clock.runFor(7 * 60e3); await pg.evaluate(() => issTick(true)); ok(await idle(), `${tag} ③ 회복 읽기 안 끝남`); await pg.clock.runFor(31e3); d = await dom();
+    ok(d.green, `${tag} ③ 회복했는데 초록 아님 — ${d.src.replace(/\n/g, " / ")}`);
     ok(errs.length === 0, `${tag}: JS 오류 ${errs.join(" / ")}`); await ctx.close(); }
   await br.close(); srv.close(); console.log("기존 넘침(운영판에도 있음):", [...known].join(" ; ")); console.log(`합계: 통과 ${pass} / 실패 ${fail}`); process.exit(fail ? 1 : 0);
 })();
