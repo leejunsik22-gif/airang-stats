@@ -21,6 +21,9 @@ let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) {
     partial: { has: ["주의 일부만 확인함: 검문 결과, 재검증 대기"], bad: 0, src: "못 읽음: 대전 서구" },
     monpart: { has: ["감시 집계 일부 실패 1건", "일부만 확인함: 감시 집계"], bad: 0 },
     loading: { has: [], unk: true, src: "작업 기록: 확인 중" },
+    /* v03(피트 v02 보완): 다시 읽기 실패·오래 성공 없음 → 이전 자료가 있어도 초록 금지 */
+    refail:  { has: ["갱신 지연 다시 읽기 실패·지연 — 이전 자료로 보여 줌: 감시 집계", "검문 결과"], bad: 0, src: "감시 집계: 갱신 지연" },
+    stale:   { has: ["갱신 지연 다시 읽기 실패·지연 — 이전 자료로 보여 줌: 작업 기록"], bad: 0, src: "마지막 성공 25분 전" },
   };
   for (const [cs, ex] of Object.entries(cases)) for (const [w, z] of [[390, 1], [390, 2], [390, 3], [820, 1.3], [1280, 1]]) {
     const ctx = await br.newContext({ viewport: { width: Math.round(w / z), height: Math.round(900 / z) }, deviceScaleFactor: 2 });
@@ -70,5 +73,37 @@ let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) {
     }
     await ctx.close();
   }
+  /* v03 피트 v02: 실제 읽기 함수로 정상→다시 읽기 실패→회복, 열어 둔 화면 10분 경과(시계 조작), 숨김·잠금 중 멈춤 */
+  { const ctx = await br.newContext({ viewport: { width: 1280, height: 900 } }); let mode = "ok", calls = 0; const T0 = Date.now();
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => { const u = r.request().url(); calls++; const J = j => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(j) });
+      if (mode === "fail") return r.fulfill({ status: 503, body: "" });
+      if (/api\.github\.com\/repos\/[^/]+\/[^/?]+$/.test(u)) return J({ default_branch: "main" });
+      if (/actions\/runs/.test(u)) return J({ workflow_runs: [{ name: "daily", display_title: "", status: "completed", conclusion: "success", created_at: new Date(T0).toISOString(), html_url: "https://github.com/x/y/actions/runs/1" }] });
+      if (/ops\/monitor\.json/.test(u)) return J({ checked_at_utc: new Date(T0).toISOString(), incidents: [] });
+      if (/_status\.json/.test(u)) return J({ files: { "a.json": { label: "가상", published: true, auto_check: "통과" } } });
+      if (/_reverify\.json|approvals\//.test(u)) return J({ pending: [] });
+      if (/ops\/changes\//.test(u)) return J({ runs: [] });
+      return r.fulfill({ status: 404, body: "" }); });
+    const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", e => errs.push(e.message));
+    await pg.clock.install({ time: T0 }); await pg.goto("http://127.0.0.1:8913/admin/index.html?demo=1&case=ok"); await pg.waitForSelector("#iss313");
+    const idle = async () => { for (let i = 0; i < 100; i++) { if (!(await pg.evaluate(() => Object.values(SRC).some(v => v.busy)))) return true; await new Promise(z => setTimeout(z, 100)); } return false; };
+    const look = () => pg.evaluate(() => { const r = issuesFrom(liveSrc()); ISS_CASE = null; const h = issuePanel();
+      return { allOk: r.allOk, st: Object.fromEntries(r.st.map(x => [x.name, x.s])), rows: r.items.map(x => x.lv + " " + x.t), green: h.includes("iss-ok"), ok: Object.fromEntries(Object.entries(SRC).map(([k, v]) => [k, v.ok])), monKept: !!(MON && !MON.none), runsKept: Array.isArray(RUNS) }; });
+    const five = ["작업 기록", "감시 집계", "검문 결과", "재검증 대기", "변경 감지"];
+    await pg.evaluate(() => { ISS_TEST = true; MON = null; GATES = null; RV = null; CHG = null; RUNS = null; RUNS_FROM = ""; });
+    const c1 = await pg.evaluate(() => [issTick(true), issTick(true)]); ok(c1[0] === 5 && c1[1] === 0, `시계: 처음 5곳 읽기·겹쳐 부르지 않음 (${c1})`); ok(await idle(), "시계: 처음 읽기가 끝나지 않음");
+    let s1 = await look(); ok(s1.allOk && s1.green && five.every(n => s1.st[n] === "확인됨"), `시계 ① 정상: 초록 아님 ${JSON.stringify(s1.st)} ${s1.rows.join(" | ")}`);
+    mode = "fail"; let n0 = calls; await pg.clock.runFor(10 * 60e3 + 31e3); ok(calls > n0, "시계 ② 다시 그리지 않아도 10분 뒤 다시 읽어야 함"); ok(await idle(), "시계 ②: 끝나지 않음");
+    let s2 = await look(); ok(!s2.allOk && !s2.green, "시계 ② 다시 읽기 실패인데 초록 '문제 없음'"); ok(five.every(n => s2.st[n] === "갱신 지연"), `시계 ② 갱신 지연 아님 ${JSON.stringify(s2.st)}`);
+    ok(s2.monKept && s2.runsKept, "시계 ② 이전 자료를 참고로 남기지 않음"); ok(Object.keys(s1.ok).every(k => s2.ok[k] === s1.ok[k]), "시계 ② 실패했는데 마지막 성공 시각이 바뀜");
+    ok(s2.rows.some(x => x.startsWith("갱신 지연 다시 읽기 실패·지연")), `시계 ② 갱신 지연 줄 없음 ${s2.rows.join(" | ")}`);
+    mode = "ok"; n0 = calls; await pg.clock.runFor(10 * 60e3 + 31e3); ok(calls > n0 && await idle(), "시계 ③ 회복 다시 읽기 안 함");
+    let s3 = await look(); ok(s3.allOk && s3.green && Object.keys(s1.ok).every(k => s3.ok[k] > s1.ok[k]), `시계 ③ 회복했는데 초록 아님 ${JSON.stringify(s3.st)}`);
+    await pg.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true })); n0 = calls; await pg.clock.runFor(16 * 60e3);
+    ok(calls === n0, "시계 ④ 화면 숨김 중에 읽음"); let s4 = await look(); ok(!s4.allOk && !s4.green && s4.st["감시 집계"] === "갱신 지연", `시계 ④ 16분 성공 없음인데 갱신 지연 아님 ${JSON.stringify(s4.st)}`);
+    await pg.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => false }); document.dispatchEvent(new Event("visibilitychange")); }); ok(calls > n0 && await idle(), "시계 ⑤ 다시 보이면 바로 읽어야 함");
+    let s5 = await look(); ok(s5.allOk && s5.green, "시계 ⑤ 다시 보인 뒤 회복 안 됨");
+    await pg.evaluate(() => { unlocked = false; }); n0 = calls; await pg.clock.runFor(11 * 60e3); ok(calls === n0, "시계 ⑥ 잠긴 상태에서 읽음(잠금 유지)");
+    ok(errs.length === 0, `시계: JS 오류 ${errs.join(" / ")}`); await ctx.close(); }
   await br.close(); srv.close(); console.log("기존 넘침(운영판에도 있음):", [...known].join(" ; ")); console.log(`합계: 통과 ${pass} / 실패 ${fail}`); process.exit(fail ? 1 : 0);
 })();

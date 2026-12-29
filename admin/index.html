@@ -593,7 +593,7 @@ async function loadSnap() {
     if (!snap.city || !CITIES.every(c => snap.city[c.k]) || !(Date.now() - snap.at <= SNAP_MAX_AGE)) return;   /* 296b(피트): 풀어 본 실제 자료의 시각에도 3시간 적용 */   /* 296b: 지금 지역(대전 5개 구)이 다 들어 있지 않은 모음은 쓰지 않음 */
     if (busy && DATA && DATA.part) return;   // 이미 새로 받는 중
     DATA = { at: snap.at, city: snap.city, fresh: snap.fresh, ads: (DATA && DATA.ads) || ADS_FALLBACK, snap: true };
-    if (snap.runs && snap.runs.length && (!Array.isArray(RUNS) || RUNS_FROM)) { RUNS = snap.runs.filter(r => !RUN_SKIP.test(r.name)).sort((a, b) => b.at.localeCompare(a.at)); RUNS_FROM = "모음"; runsAt = Date.now(); }
+    if (snap.runs && snap.runs.length && (!Array.isArray(RUNS) || RUNS_FROM)) { RUNS = snap.runs.filter(r => !RUN_SKIP.test(r.name)).sort((a, b) => b.at.localeCompare(a.at)); RUNS_FROM = "모음"; runsAt = Date.now(); srcDone("runs"); }
     ls.set(CACHE, JSON.stringify(DATA)); render();
     if (!(DATA.ads && DATA.ads.from !== "fallback")) loadAds().then(a => { if (a && DATA) { DATA.ads = a; render(); } }).catch(() => {});
   } catch (e) { /* 못 받으면 예전처럼 직접 불러옴 */ }
@@ -929,10 +929,16 @@ function pcSet(k, v) { if (k === "sido") pcSido = v; if (k === "sort") pcSort = 
 function pcSearch(v) { pcQ = v.trim(); const t = document.getElementById("pctable"); if (t) t.innerHTML = pcTable(pcTab === "dash" ? 14 : 99); }
 const REPOS = ["leejunsik22-gif/airang-cities", "leejunsik22-gif/airang-stats"];
 const RUN_SKIP = /^(relay|stats|speedcheck|cors|cfcheck|dnscheck|gccheck|probe|diag|notify-test|preview|code-check|daegu-staging)/;   // 236: 시험·미리보기 작업은 운영 오류 집계에서 뺌(대표 지시 2026-12-15)
-async function loadRuns() {
-  if (RUNS_FROM === "모음" && Array.isArray(RUNS)) return;   // 관제 작업으로 받은 기록 사용 (10분마다 새로)
-  if (RUNS && Date.now() - runsAt < (RUNS.err ? 30e3 : 5 * 60e3)) return;
-  runsAt = Date.now();
+/* 313 v03(피트 v02 보완): 출처마다 마지막 성공 시각(ok)과 최근 시도(tryAt·busy·fail·stale) 따로 — 실패하면 ok 를 앞당기지 않음 */
+const SRC = {}; ["runs", "mon", "gates", "rv", "chg"].forEach(k => SRC[k] = { ok: 0, tryAt: 0, busy: false, fail: "", stale: [] });
+function srcTry(k) { const v = SRC[k]; v.tryAt = Date.now(); v.busy = true; }
+function srcDone(k, fail, stale) { const v = SRC[k]; v.busy = false; v.fail = fail || ""; v.stale = stale || []; if (!v.fail) v.ok = Date.now(); }
+let runsBusy = false;
+async function loadRuns(force) {
+  if (!force && RUNS_FROM === "모음" && Array.isArray(RUNS)) return;   // 관제 작업으로 받은 기록 사용 (10분 타이머가 직접 다시 읽음)
+  if (!force && RUNS && Date.now() - runsAt < (RUNS.err ? 30e3 : 5 * 60e3)) return;
+  if (runsBusy) return; runsBusy = true;
+  runsAt = Date.now(); srcTry("runs");
   let list = null, why = "";
   try {
     const all = await Promise.all(REPOS.map(r => fetch(`https://api.github.com/repos/${r}/actions/runs?per_page=40`).then(x => x.ok ? x.json() : Promise.reject("GitHub " + x.status))));
@@ -940,8 +946,11 @@ async function loadRuns() {
   } catch (e) { why = String(e); }
   if (!list) try { list = await fetch("https://raw.githubusercontent.com/leejunsik22-gif/airang-stats/main/data/runs.json", { cache: "no-cache" }).then(x => x.ok ? x.json() : Promise.reject("runs.json " + x.status)); RUNS_FROM = "매시간 기록"; }
     catch (e) { why += " / " + e; }
-  if (!list && Array.isArray(RUNS)) return;   // 그사이 모음에서 받았으면 그대로
+  runsBusy = false;
+  if (!list && Array.isArray(RUNS)) { srcDone("runs", "다시 읽기 실패 — 이전 기록 표시 중"); if (isPC() && unlocked) render(); return; }   /* 313 v03: 이전 기록은 참고로만, 확인됨 아님 */
+  if (list && RUNS_FROM === "모음") RUNS_FROM = "직접";
   RUNS = list ? list.filter(r => !RUN_SKIP.test(r.name)).sort((a, b) => b.at.localeCompare(a.at)) : { err: why };
+  srcDone("runs", list ? "" : "못 읽음");
   if (isPC()) render();
 }
 const runName = n => n.split(" (")[0];
@@ -1036,9 +1045,13 @@ function mData() {   // 휴대폰: 수집 상태를 도시 카드로
 }
 // ───── 검문 현황 (tools/gate.py 가 만드는 _status.json · 오류·미확인·검증·승인 대기 중심) ─────
 let GATES = null, gatesLoading = false, GATES_AT = 0;
-function loadGates() { if (gatesLoading) return; gatesLoading = true;
-  Promise.all(CITIES.map(c => fetch(c.raw + "_status.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null).then(j => [c.k, j])))
-    .then(rs => { GATES = Object.fromEntries(rs); GATES_AT = Date.now(); gatesLoading = false; if (unlocked) render(); }); }
+/* 313 v03: 다시 읽다 못 읽은 구는 이전 자료를 참고로 남기되 '갱신 지연'으로 표시(성공 시각은 그대로) */
+function mergeCity(k, prev, rs) { const out = {}, stale = []; let got = 0;
+  rs.forEach(([c, v]) => { if (v !== null && v !== undefined) { got++; out[c] = v; } else if (prev && prev[c] !== null && prev[c] !== undefined) { out[c] = prev[c]; stale.push(nameOf(c)); } else out[c] = null; });
+  srcDone(k, !got ? "다시 읽기 실패" : stale.length ? "일부 구 다시 읽기 실패" : "", stale); return out; }
+function loadGates() { if (gatesLoading) return; gatesLoading = true; srcTry("gates");
+  return Promise.all(CITIES.map(c => fetch(c.raw + "_status.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null).then(j => [c.k, j])))
+    .then(rs => { GATES = mergeCity("gates", GATES, rs); if (!SRC.gates.fail) GATES_AT = Date.now(); gatesLoading = false; if (unlocked) render(); }); }
 // ───── 026 관리자 9구역 패널(실제 운영 데이터만, 가상 숫자 없음) ─────
 let RV_AT = 0, CHG_AT = 0, MON_AT = 0;
 let RV = null, rvLoading = false, CHG = null, chgLoading = false, INC = null, incLoading = false, APV = null;
@@ -1049,11 +1062,11 @@ async function fetchRaw(path) {   // 앱이 읽는 main 먼저, 없으면 저장
   if (fetchRaw.def && fetchRaw.def !== "main") got = await get(fetchRaw.def);
   return got;
 }
-function loadReverify() { if (rvLoading) return; rvLoading = true;
-  Promise.all([...CITIES.map(c => fetchRaw(`review/${c.k}/_reverify.json`).then(g => [c.k, g ? g[1] : null])), fetchRaw("approvals/reverify.json").then(g => g ? g[1] : null)])
-    .then(rs => { APV = rs.pop(); RV = Object.fromEntries(rs); RV_AT = Date.now(); rvLoading = false; if (unlocked) render(); }); }
-function loadChanges() { if (chgLoading) return; chgLoading = true;
-  Promise.all(CITIES.map(c => fetchRaw(`ops/changes/${c.k}.json`).then(g => [c.k, g ? g[1] : null]))).then(rs => { CHG = Object.fromEntries(rs); CHG_AT = Date.now(); chgLoading = false; if (unlocked) render(); }); }
+function loadReverify() { if (rvLoading) return; rvLoading = true; srcTry("rv");
+  return Promise.all([...CITIES.map(c => fetchRaw(`review/${c.k}/_reverify.json`).then(g => [c.k, g ? g[1] : null])), fetchRaw("approvals/reverify.json").then(g => g ? g[1] : null)])
+    .then(rs => { const a = rs.pop(); if (a !== null || APV === null) APV = a; RV = mergeCity("rv", RV, rs); if (!SRC.rv.fail) RV_AT = Date.now(); rvLoading = false; if (unlocked) render(); }); }
+function loadChanges() { if (chgLoading) return; chgLoading = true; srcTry("chg");
+  return Promise.all(CITIES.map(c => fetchRaw(`ops/changes/${c.k}.json`).then(g => [c.k, g ? g[1] : null]))).then(rs => { CHG = mergeCity("chg", CHG, rs); if (!SRC.chg.fail) CHG_AT = Date.now(); chgLoading = false; if (unlocked) render(); }); }
 function loadIncLog() { if (incLoading) return; incLoading = true; fetchRaw("ops/incidents_log.json").then(g => { INC = g ? g[1] : { items: [] }; if (unlocked) render(); }); }
 const PILL = (t, bg, ink) => `<span class="pill" style="background:${bg};color:${ink};font-weight:800;font-size:11px;padding:2px 8px;border-radius:8px;margin-left:8px">${t}</span>`;
 const LIVE = PILL("운영 데이터", "var(--sage-bg)", "var(--sage-ink)"), DEMOP = PILL("가상 시안 · 실제 값 없음", "var(--gold-bg)", "var(--gold-ink)");
@@ -1172,14 +1185,16 @@ function reportPanel() {   // 운영 보고서(주간 요약) — 실제 값만,
 }
 // ───── 상태판(2026-11-03 저녁, 024): airang-cities ops/monitor.json(매시간 감시) — 현재 장애 / 복구 완료 / 검증 필요 / 공개 보류를 한 칸씩 ─────
 let MON = null, monLoading = false, monBranch = "";
-function loadMonitor() { if (monLoading) return; monLoading = true;
+function loadMonitor() { if (monLoading) return; monLoading = true; srcTry("mon");
   const get = (b) => fetch(`https://raw.githubusercontent.com/${CITIES_REPO}/${b}/ops/monitor.json`, { cache: "no-cache" }).then(r => r.ok ? r.json().then(j => [b, j]) : null).catch(() => null);
-  fetch(`https://api.github.com/repos/${CITIES_REPO}`).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(async rp => {
+  return fetch(`https://api.github.com/repos/${CITIES_REPO}`).then(r => r.ok ? r.json() : {}).catch(() => ({})).then(async rp => {
     const def = (rp || {}).default_branch || "";
     let got = await get("main");
     if (!got && def && def !== "main") got = await get(def);   // 감시 집계는 자동 작업이 도는 기본 가지에 쌓인다
-    if (got) { monBranch = got[0]; MON = got[1]; } else if (!MON || MON.none) MON = { none: true };   /* 313 v02: 다시 읽기 실패해도 앞서 읽은 감시 집계는 지우지 않음 */
-    MON_AT = Date.now(); monLoading = false; if (unlocked) render();
+    if (got) { monBranch = got[0]; MON = got[1]; MON_AT = Date.now(); srcDone("mon"); }
+    else if (MON && !MON.none) srcDone("mon", "다시 읽기 실패 — 이전 집계 표시 중");   /* 313 v03(피트 v02): 이전 집계는 참고로만 남기고 성공 시각·'확인됨'은 주지 않음 */
+    else { MON = { none: true }; srcDone("mon", "못 읽음"); }
+    monLoading = false; if (unlocked) render();
   }); }
 function statusBoard() {
   const pill = (t, bg, ink) => `<span class="pill" style="background:${bg};color:${ink};font-weight:800;font-size:11px;padding:2px 8px;border-radius:8px;margin-left:8px">${t}</span>`;
@@ -1320,7 +1335,7 @@ function aband() { return `<div class="aband"><picture><source media="(min-width
 /* 상태 말은 03 공통 양식과 같은 5가지(정상/주의/문제/자료 없음/갱신 지연). 새 외부 요청·새 키 없음 */
 const ISS_LV = { "문제": "bad", "주의": "warn", "갱신 지연": "warn" };
 function issuesFrom(src) {
-  const { data, runs, mon, gates, rv, chg, now, at = {} } = src, out = [], na = [], wait = [], st = [];
+  const { data, runs, mon, gates, rv, chg, now, at = {}, sv } = src, out = [], na = [], wait = [], st = [];
   const add = (lv, t, go, to) => out.push({ lv, t, go, to });
   const day = n => kstYmd(new Date(now - n * 864e5));
   const hm = t => t ? new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -1388,6 +1403,15 @@ function issuesFrom(src) {
   const C = perCity(chg, "변경 감지", at.chg);
   if (C) { let held = 0; CITIES.forEach(c => { const seen = new Set(); (((C[c.k] || {}).runs) || []).forEach(r => { const f = r.file || r.label; if (seen.has(f)) return; seen.add(f); held += +((r.counts || {}).held || 0); }); });
     if (held) add("주의", `공식 자료가 바뀐 기록 ${held}건 확인 필요`, "ops"); }
+  /* 313 v03(피트 v02): 최근 다시 읽기 실패·오래 못 읽음·다시 읽는 중이면 이전 자료가 있어도 '확인됨' 아님 */
+  if (sv) { const LAG = 15 * 60e3, EVERY = 10 * 60e3, nm = { runs: "작업 기록", mon: "감시 집계", gates: "검문 결과", rv: "재검증 대기", chg: "변경 감지" }, lagged = [];
+    Object.keys(nm).forEach(k => { const v = sv[k], x = st.find(y => y.name === nm[k]); if (!v || !x) return; x.when = v.ok || null;
+      if (x.s === "확인 중" || x.s === "자료 없음") return;
+      if (v.fail) { x.s = "갱신 지연"; x.why = v.fail; if (v.stale.length) x.miss = [...new Set([...x.miss, ...v.stale.map(c => c + "(이전 자료)")])]; }
+      else if (!v.ok || now - v.ok > LAG) { x.s = "갱신 지연"; x.why = v.ok ? `마지막 성공 ${Math.round((now - v.ok) / 60e3)}분 전` : "성공 기록 없음"; }
+      else if (v.busy && now - v.ok > EVERY) { x.s = "확인 중"; x.why = "다시 읽는 중(이전 자료 표시)"; }
+      if (x.s === "갱신 지연") lagged.push(x); });
+    if (lagged.length) add("갱신 지연", `다시 읽기 실패·지연 — 이전 자료로 보여 줌: ${lagged.map(x => x.name + (x.when ? `(마지막 성공 ${hm(x.when)})` : "")).join(", ")}`, "dash", "iss313"); }
   src1("새 문의", "자료 없음"); na.push("새 문의: 이 화면에서는 읽지 못해요(문의 접수함은 따로 로그인 — 따로 확인)");
   const part = st.filter(x => x.s === "부분 확인").map(x => x.name);
   if (part.length) add("주의", `일부만 확인함: ${part.join(", ")} — 아래 확인 상태 참고`, "dash", "iss313");
@@ -1396,18 +1420,29 @@ function issuesFrom(src) {
   return { items: out.sort((a, b) => rank[a.lv] - rank[b.lv]), na, wait, st, allOk };
 }
 let ISS_CASE = null;   /* 시안(?demo=1&case=…)용 가상 자료 — 실제 화면에서는 쓰지 않음 */
+const liveSrc = () => ({ data: DATA, runs: RUNS, mon: MON, gates: GATES, rv: RV, chg: CHG, now: Date.now(), sv: SRC });
+/* 313 v03(피트 v02): 화면을 다시 그리지 않아도 10분마다 다시 읽는 별도 타이머 — 잠금 풀린 상태·화면 보일 때만, 같은 출처 겹쳐 부르지 않음. 10분 안 쓰면 잠기는 기존 잠금은 그대로 */
+let ISS_TEST = false;   /* 가상 시험에서만 true(시안 화면은 실제로 읽지 않음) */
+const ISS_EVERY = 10 * 60e3;
+function issTick(force) {
+  if ((DEMO && !ISS_TEST) || !unlocked || document.hidden) return 0;
+  const n = Date.now(), due = k => !SRC[k].busy && (force || !SRC[k].tryAt || n - SRC[k].tryAt >= ISS_EVERY); let c = 0;
+  if (due("mon") && !monLoading) { loadMonitor(); c++; } if (due("gates") && !gatesLoading) { loadGates(); c++; }
+  if (due("rv") && !rvLoading) { loadReverify(); c++; } if (due("chg") && !chgLoading) { loadChanges(); c++; }
+  if (due("runs") && !runsBusy) { loadRuns(true); c++; }
+  return c; }
+setInterval(issTick, 30e3);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) issTick(true); });   /* 다시 보이면 바로(잠겨 있으면 풀린 뒤 첫 화면에서) */
 function issuePanel() {
-  const src = DEMO && ISS_CASE ? ISS_CASE : { data: DATA, runs: RUNS, mon: MON, gates: GATES, rv: RV, chg: CHG, now: Date.now(), at: { runs: runsAt || null, gates: GATES_AT || null, rv: RV_AT || null, chg: CHG_AT || null } };
-  if (!DEMO) { const OLD = 10 * 60e3, n = Date.now();   /* 313 v02: 오래 열어 둔 화면도 10분마다 다시 읽음(읽는 동안 앞 값 유지) */
-    if (MON === null || (MON_AT && n - MON_AT > OLD)) loadMonitor(); if (GATES === null || (GATES_AT && n - GATES_AT > OLD)) loadGates();
-    if (RV === null || (RV_AT && n - RV_AT > OLD)) loadReverify(); if (CHG === null || (CHG_AT && n - CHG_AT > OLD)) loadChanges(); }
+  const src = DEMO && ISS_CASE ? ISS_CASE : liveSrc();
+  issTick();
   const { items, na, wait, st, allOk } = issuesFrom(src), nb = items.filter(x => x.lv === "문제").length, nw = items.length - nb;
   const head = `<div class="hd" style="margin:0 0 4px"><h3 style="margin:0">오늘 확인할 문제</h3>${items.length ? `<span class="pill p-bad">문제 ${nb}</span><span class="pill p-warn">주의 ${nw}</span>` : ""}${DEMO ? `<span class="pill p-warn">가상 자료</span>` : ""}</div>`;
   const rows = items.map(x => `<button type="button" class="iss-row ${ISS_LV[x.lv]}" onclick="pcGo('${x.go}'${x.to ? `,'${x.to}'` : ""})"><span class="lv">${x.lv}</span><span class="t">${esc(x.t)}</span><span class="go" aria-hidden="true">›</span></button>`).join("");
   const ok = items.length ? "" : allOk ? `<div class="iss-ok" role="status">✓ 오늘 확인할 문제 없음 <small style="font-weight:600">(새 문의는 접수함에서 따로 확인)</small></div>`
     : `<div class="iss-unk" role="status">아직 다 확인하지 못했어요 — 찾은 문제는 없지만 '문제 없음'은 아니에요</div>`;
   const hm = t => t ? new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-  const srcList = `<ul class="iss-src" aria-label="확인 상태">${st.map(x => `<li>${esc(x.name)}: <b>${esc(x.s)}</b>${x.when ? ` · ${hm(x.when)} 읽음` : ""}${x.miss.length ? ` · 못 읽음: ${esc(x.miss.join("·"))}` : ""}</li>`).join("")}</ul>`;
+  const srcList = `<ul class="iss-src" aria-label="확인 상태">${st.map(x => `<li>${esc(x.name)}: <b>${esc(x.s)}</b>${x.why ? ` (${esc(x.why)})` : ""}${x.when ? ` · ${hm(x.when)} ${src.sv ? "마지막 성공" : "읽음"}` : ""}${x.miss.length ? ` · 못 읽음: ${esc(x.miss.join("·"))}` : ""}</li>`).join("")}</ul>`;
   const foot = na.length ? `자료 없음: ${na.join(" · ")} <a class="lnk" href="https://hyoforest.com/inquiry/admin/" target="_blank" rel="noopener">문의 접수함 ↗</a>` : "";
   return `<div class="pcard iss" id="iss313">${head}${rows}${ok}${srcList}${foot ? `<p class="iss-na">${foot}</p>` : ""}</div>`;
 }
@@ -1565,6 +1600,11 @@ if (DEMO) {
   if (cs === "partial") { base.gates = Object.assign(files(none), { djseogu: null }); base.rv = Object.assign(base.rv, { daedeok: null }); }
   if (cs === "loading") { base.runs = null; base.mon = null; base.gates = null; base.rv = null; base.chg = null; }
   if (cs === "monpart") base.mon.fetch_errors = ["가상: review/yuseong 읽기 실패"];
+  /* 313 v03 가상 사례: refail 감시·검문 다시 읽기 실패(이전 자료 표시) · stale 25분째 성공 없음 */
+  if (cs === "refail" || cs === "stale") { const ok = { ok: N - 2 * 60e3, tryAt: N - 60e3, busy: false, fail: "", stale: [] };
+    base.sv = { runs: { ...ok }, mon: { ...ok }, gates: { ...ok }, rv: { ...ok }, chg: { ...ok } };
+    if (cs === "refail") { base.sv.mon = { ...ok, ok: N - 12 * 60e3, fail: "다시 읽기 실패 — 이전 집계 표시 중(가상)" }; base.sv.gates = { ...ok, ok: N - 12 * 60e3, fail: "일부 구 다시 읽기 실패", stale: ["대전 서구"] }; }
+    else base.sv.runs = { ...ok, ok: N - 25 * 60e3 }; }
   ISS_CASE = base; RUNS = Array.isArray(base.runs) ? base.runs : base.runs === null ? null : base.runs; RUNS_FROM = "모음";   /* inq2: 문의 건수는 이 화면에서 못 읽으므로 '자료 없음' 줄만 — 숫자를 만들지 않음 */
   if (/case=/.test(location.search)) { pcTab = "dash"; }
 }
