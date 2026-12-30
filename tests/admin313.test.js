@@ -4,7 +4,7 @@ const http = require("http"), fs = require("fs"), path = require("path");
 const ROOT = process.argv[2], OUT = process.argv[3]; fs.mkdirSync(OUT, { recursive: true });
 const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split("?")[0]); if (p.endsWith("/")) p += "index.html"; const f = path.join(ROOT, p);
   fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html; charset=utf-8" : f.endsWith(".webp") ? "image/webp" : "application/octet-stream" }); r.end(b); }); }).listen(8913);
-let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) { pass++; } else { fail++; console.log("실패 |", m); } };
+let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) { pass++; if (process.env.LOGPASS) console.log("통과 |", m); } else { fail++; console.log("실패 |", m); } };
 (async () => {
   const br = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
   const cases = {
@@ -37,7 +37,7 @@ let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) {
     ok(r.first === "iss313", `${tag}: 첫 칸이 '오늘 확인할 문제'가 아님`);
     ok(r.br <= r.vw + 1, `${tag}: 문제 칸 가로 넘침 (${r.br}/${r.vw})`); if (r.sw > r.vw + 1) known.add(`${w}px·${z * 100}%: 페이지 전체 ${r.sw}/${r.vw}(운영판과 같음)`);
     ok(r.rows.every(x => x.r <= r.vw + 1 && x.sw <= x.cw + 1), `${tag}: 줄 넘침`);
-    if (ex.none) ok(r.ok && r.rows.length === 0, `${tag}: 정상인데 문제 줄이 보임 — ${(r.rows||[]).join(" | ")}`);
+    if (ex.none) ok(r.ok && r.rows.length === 0, `${tag}: 정상인데 문제 줄이 보임 — ok=${r.ok} unk=${r.unk} rows=${r.rows.map(x => x.t).join(" | ")} text=${r.text.replace(/\n/g, " / ").slice(0, 300)}`);
     else if (ex.unk) { ok(!r.ok && r.unk && r.rows.length === 0, `${tag}: 다 읽지 못했는데 초록 '문제 없음'`); }
     else { ok(!r.ok, `${tag}: 문제가 있는데 '없음' 표시`); ex.has.forEach(h => ok(r.rows.some(x => x.t.includes(h)), `${tag}: '${h}' 줄 없음 — ${r.rows.map(x => x.t).join(" | ")}`));
       ok(r.rows.filter(x => /\bbad\b/.test(x.cls)).length === ex.bad, `${tag}: 문제(빨강) 수 ${r.rows.filter(x => /\bbad\b/.test(x.cls)).length} ≠ ${ex.bad}`);
@@ -172,5 +172,13 @@ let pass = 0, fail = 0; const known = new Set(); const ok = (c, m) => { if (c) {
     mode = "ok"; await pg.clock.runFor(7 * 60e3); await pg.evaluate(() => issTick(true)); ok(await idle(), `${tag} ③ 회복 읽기 안 끝남`); await pg.clock.runFor(31e3); d = await dom();
     ok(d.green, `${tag} ③ 회복했는데 초록 아님 — ${d.src.replace(/\n/g, " / ")}`);
     ok(errs.length === 0, `${tag}: JS 오류 ${errs.join(" / ")}`); await ctx.close(); }
+  /* v06 피트 v05: 시안 숫자가 매번 같은지(무작위 없음) — 정상 견본 20번 열어 문제 줄 0, 방문 숫자 같음 */
+  { const seen = new Set(); let rowsAny = 0;
+    for (let k = 0; k < 20; k++) { const ctx = await br.newContext(); await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => r.abort());
+      await ctx.addInitScript(() => { Math.random = () => 0.999; });   /* Math.random 을 일부러 비틀어도 시안 숫자가 안 바뀌어야 함 */
+      const pg = await ctx.newPage(); await pg.goto("http://127.0.0.1:8913/admin/index.html?demo=1&case=ok"); await pg.waitForSelector("#iss313");
+      const r = await pg.evaluate(() => ({ n: document.querySelectorAll("#iss313 .iss-row").length, v: JSON.stringify(CITIES.map(c => ((DATA.city[c.k].hits || [])[0] || {}).stats)) }));
+      rowsAny += r.n; seen.add(r.v); await ctx.close(); }
+    ok(rowsAny === 0, `시안 고정: 정상 견본 20번 중 문제 줄 ${rowsAny}개`); ok(seen.size === 1, `시안 고정: 방문 숫자가 열 때마다 다름(${seen.size}가지)`); }
   await br.close(); srv.close(); console.log("기존 넘침(운영판에도 있음):", [...known].join(" ; ")); console.log(`합계: 통과 ${pass} / 실패 ${fail}`); process.exit(fail ? 1 : 0);
 })();
