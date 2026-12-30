@@ -1564,7 +1564,8 @@ function alertMsg(t) { let m = document.getElementById("amsg"); if (!m) { m = do
 
 // ───── 시안용 예시 숫자 (?demo=1) ─────
 if (DEMO) {
-  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  let seed = 313; const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };   /* 313 v06(피트 v05): 시안 숫자를 매번 같게 — Math.random 이면 약 0.7% 확률로 정상 견본에 '어제 방문 절반 아래' 줄이 생겨 시험이 가끔 실패함 */
+  const rnd = (a, b) => a + Math.floor(rand() * (b - a + 1));
   const ds = [...Array(30)].map((_, i) => kstYmd(new Date(Date.now() - (29 - i) * 86400e3)));
   const base = { yuseong: 3, djseogu: 3, djjunggu: 2, djdonggu: 2, daedeok: 2 };   // 가상 기본값(대전)
   const ser = f => ds.map((day, i) => ({ day, daily: f(i) }));
