@@ -1229,12 +1229,14 @@ function evidencePanel() {   // 검증 필요·공개 제외·보류 숫자의 �
 // ───── 지역별 현황 (2026-11-03 전국 확대 준비) — airang-cities regions/*.json(시·도별 설정)을 읽어 운영·임시 수집·비공개 후보를 한 표로 ─────
 const CITIES_REPO = "leejunsik22-gif/airang-cities", CITIES_RAW = `https://raw.githubusercontent.com/${CITIES_REPO}/main/`;
 let REGIONS = null, regionsLoading = false;
+/* 317(대표 승인 2026-12-31 10:58, 피트 권고): 인천은 확대 대상에서 제외(대표 지시) → 목록에 안 보임 · 충북·충남은 보류(대표 12-22) 표시. 설정 파일(regions/*.json)은 지우지 않고 화면에서만 거름 */
+const REGION_EXCLUDE = ["인천"], REGION_HOLD = { 충북: "보류(대표 12-22)", 충남: "보류(대표 12-22)" };
 function loadRegions() { if (regionsLoading) return; regionsLoading = true;
   fetch(`https://api.github.com/repos/${CITIES_REPO}/contents/regions?ref=main`)  /* 223: 기본 가지(daejeon-setup)에는 regions 가 없어 404 → 운영 가지 main 을 읽음 */.then(r => r.ok ? r.json() : Promise.reject("regions " + r.status))
     .then(list => Promise.all(list.filter(f => /\.json$/.test(f.name) && !f.name.startsWith("_")).map(f => fetch(CITIES_RAW + "regions/" + f.name, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null))))
     .then(async rs => {
       const rows = [];
-      for (const r of rs.filter(Boolean)) for (const [k, c] of Object.entries(r.cities || {})) rows.push({ k, sido: r.sido_key, full: (r.sido || {}).full || r.sido_key, name: c.area || k, dir: c.dir || "", stage: c.stage || r.stage || "후보", codes: r._verify ? `${Object.values(r._verify).filter(v => String(v).startsWith("확인")).length}/${Object.keys(r._verify).length} 확인` : (r.sido || {}).neis ? "운영 중" : "미확인" });
+      for (const r of rs.filter(Boolean).filter(r => !REGION_EXCLUDE.includes(r.sido_key))) for (const [k, c] of Object.entries(r.cities || {})) rows.push({ k, sido: r.sido_key, full: (r.sido || {}).full || r.sido_key, name: c.area || k, dir: c.dir || "", stage: c.stage || r.stage || "후보", codes: r._verify ? `${Object.values(r._verify).filter(v => String(v).startsWith("확인")).length}/${Object.keys(r._verify).length} 확인` : (r.sido || {}).neis ? "운영 중" : "미확인" });
       await Promise.all(rows.map(async x => {
         if (!x.dir) return;
         x.status = await fetch(CITIES_RAW + `data/${x.dir}/_status.json`, { cache: "no-cache" }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -1280,12 +1282,12 @@ function regionPanel() {
       const grade = fs.filter(f => ["확인 완료", "부분 확인"].includes(f.verify_status)), off = grade.filter(f => ["확인 완료", "부분 확인"].includes(f.official_verify)).length;
       const errs = failedRuns.filter(r => (r.title || "").includes(x.name) || (r.title || "").includes(x.k)).length;
       const stageCls = x.stage === "운영" ? "var(--ok-c)" : x.pre ? "var(--warn-c)" : "var(--muted)";
-      const stageTxt = x.stage === "운영" ? "운영" : x.pre ? esc(x.pre.stage || "임시 수집(비공개)") : "비공개 후보";
+      const stageTxt = x.stage === "운영" ? "운영" : REGION_HOLD[x.sido] ? esc(REGION_HOLD[x.sido]) : x.pre ? esc(x.pre.stage || "임시 수집(비공개)") : "비공개 후보";
       const collect = st ? `공개 ${pub} · 보류 ${hold}${fail ? ` · <span style="color:var(--warn-c)">검사 실패 ${fail}</span>` : ""}` : x.pre ? `임시 ${(x.pre.files || []).length}파일 · 지역 검사 ${Object.values(x.pre.region_check || {}).filter(v => v === "실패").length ? "<span style='color:var(--warn-c)'>실패 있음</span>" : "통과"}` : "수집 전";
       const last = st ? esc(st.checked_at || "") : x.pre ? esc(x.pre.collected_at || "") : "—";
       return `<tr><td><b>${esc(x.name)}</b><div class="sub">${esc(x.dir || x.k)}</div></td><td style="color:${stageCls};font-weight:700">${stageTxt}</td><td class="sub">${collect}</td><td>${st ? `${pct(off, grade.length)}<div class="sub">${off}/${grade.length} 파일</div>` : `<span class="sub">— (시·도 코드 ${esc(x.codes)})</span>`}</td><td>${st ? hold : "—"}</td><td class="sub">${last}</td><td style="color:${errs ? "var(--warn-c)" : "inherit"}">${errs || "0"}</td></tr>`; }).join("");
     const n = REGIONS.filter(x => x.sido === sd), nOp = n.filter(x => x.stage === "운영").length;
-    return `<details class="evd" ${nOp ? "open" : ""}><summary><b>${esc(sd)}</b> <span class="sub">${n.length}곳 · 운영 ${nOp} · 임시 수집 ${n.filter(x => x.pre && x.stage !== "운영").length} · 후보 ${n.filter(x => !x.pre && x.stage !== "운영").length}</span></summary>
+    return `<details class="evd" ${nOp ? "open" : ""}><summary><b>${esc(sd)}</b>${REGION_HOLD[sd] ? ` <span class="pill" style="background:var(--gold-bg);color:var(--gold-ink);font-weight:800;font-size:11px;padding:2px 8px;border-radius:8px">${esc(REGION_HOLD[sd])}</span>` : ""} <span class="sub">${n.length}곳 · 운영 ${nOp} · 임시 수집 ${n.filter(x => x.pre && x.stage !== "운영").length} · 후보 ${n.filter(x => !x.pre && x.stage !== "운영").length}</span></summary>
       <div class="tbl"><table class="ptbl ev"><thead><tr><th>구·군</th><th>단계</th><th>수집 상태</th><th>공식 검증률</th><th>보류</th><th>마지막 갱신</th><th>운영 오류</th></tr></thead><tbody>${rows}</tbody></table></div></details>`; }).join("");
   return `<div class="pcard" style="margin-bottom:14px">${head(`<span class="pill" style="background:var(--sage-bg);color:var(--sage-ink);font-weight:800;font-size:11px;padding:2px 8px;border-radius:8px;margin-left:8px">운영 데이터</span>`)}${blocks}
     <p class="sub" style="margin:8px 0 0">공식 검증률 = 공개 등급 파일 중 기관 원문과 표본 대조(확인 완료·부분 확인)가 끝난 비율 · 운영 오류 = 최근 실패한 자동 작업 중 이 지역 이름이 든 것</p></div>`;
@@ -1350,7 +1352,7 @@ function renderPC() {
     <li><b>그림</b> (나중에 해도 돼요): GPT에 한 장씩 <b>1200×500</b> — 동화풍 3D, 엄마·아이 뒷모습, 글자 없이</li>
     <li>미리보기를 보고 <b>"올려"</b> 하면 앱·입구·관리자·관제에 한꺼번에 들어가요.</li></ol>
     <div class="row2"><a class="btn soft" href="https://github.com/leejunsik22-gif/airang-cities/actions/workflows/newcity.yml" target="_blank" rel="noopener">첫 수집 기록 ↗</a><a class="btn soft" href="https://github.com/leejunsik22-gif/airang-cities/blob/main/app/cities.json" target="_blank" rel="noopener">도시 설정 파일 ↗</a></div>
-    <h3 style="margin-top:18px">지금 상태</h3><p class="sub">운영: 대전 5개 구 · 후보(비공개 설정만): 대구·부산·제주·충북·인천·광주·울산·세종 — 공개는 대표 계정의 publish-city '승인' 입력 뒤에만<br><b>서울·경기는 효숲 대상이 아니에요</b>(tools/safety_policy.json — 검문이 공개를 거부)</p></div>`;
+    <h3 style="margin-top:18px">지금 상태</h3><p class="sub">운영: 대전 5개 구 · 후보(비공개 설정만): 대구·부산·제주·광주·울산·세종 · 보류: 충북 · 제외: 인천 — 공개는 대표 계정의 publish-city '승인' 입력 뒤에만<br><b>서울·경기는 효숲 대상이 아니에요</b>(tools/safety_policy.json — 검문이 공개를 거부)</p></div>`;
   else if (pcTab === "settings") body = viewLinks();
   else if (pcTab === "verify") body = verifyPanel();
   else if (pcTab === "hold") body = holdPanel();
