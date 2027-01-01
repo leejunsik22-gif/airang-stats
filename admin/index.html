@@ -531,7 +531,7 @@ async function loadCity(c) {
     const seen = new Set(need.map(h => h.path));
     out.hits = need.concat(((await top).hits || []).filter(h => !seen.has(h.path)));
     out.refs = (((await refs).stats) || []).map(x => [x.name || "(직접 방문 · 앱)", x.count]);
-  } catch (e) { out.err = /Failed to fetch|NetworkError|Load failed/i.test(String(e.message || e)) ? "연결 실패: 통계 서버(goatcounter.com)에 연결하지 못했어요" : String(e.message || e); }   /* 296b(피트): 브라우저 차단이라고 단정하지 않음 */
+  } catch (e) { out.err = /Failed to fetch|NetworkError|Load failed/i.test(String(e.message || e)) ? "연결 실패: 통계 서버(goatcounter.com)에 연결하지 못했어요" : String(e.message || e); if (e.status) out.status = e.status; }   /* 320: 오류 번호(HTTP 상태)를 남겨 화면에 보임 */   /* 296b(피트): 브라우저 차단이라고 단정하지 않음 */
   return out;
 }
 async function loadFresh(c) {
@@ -556,7 +556,8 @@ async function loadAds() {
 // 미리 모아 둔 통계: 관제 작업에서 열쇠를 한 번 받아 두고(이 기기에 저장), snap 가지의 파일을 풀어서 바로 보여 준다
 const SNAP_URL = "https://raw.githubusercontent.com/leejunsik22-gif/airang-stats/snap/snap.json", SNAPKEY = "airang.admin.snapkey";
 const SNAP_ON = false;   /* 296b: 대전은 모음 작업(adminsnap)이 보류라 관제에 남은 모음을 쓰지 않고 GoatCounter 에서 직접 읽음 — 대표 휴대폰 12-27 23:51 캡처: 수집 이상 0곳(연결 정상)인데 방문 0명 → 오류 없는 빈 모음/캐시로 추정 */
-const SNAP_MAX_AGE = 3 * 3600e3;   /* 296b: 3시간보다 오래된 모음은 버리고 GoatCounter 에서 직접 읽음 */
+const SNAP_MAX_AGE = 3 * 3600e3;
+let RETRY_WAIT = 4000;   /* 320: 못 읽은 구 자동 재시도까지 기다리는 시간(시험에서 줄임) */   /* 296b: 3시간보다 오래된 모음은 버리고 GoatCounter 에서 직접 읽음 */
 let snapTried = false, snapAt = 0;
 async function loadSnap() {
   if (!SNAP_ON) snapTried = true;   /* 296b: 모음을 안 쓸 때도 '한 번 시도함'으로 표시 — 실패 시 다시 읽기가 끝없이 되풀이되지 않게 */
@@ -601,8 +602,11 @@ async function loadAll() {
   try {
     await Promise.all([
       ...CITIES.map(async c => { out.fresh[c.k] = await loadFresh(c); }),
-      ...CITIES.map(async c => { const prev = out.city[c.k], pAt = (prev && (prev.at || prevAt)) || 0; const got = await loadCity(c); if (!got.err) got.at = Date.now();
-        out.city[c.k] = got.err && prev && !prev.err && Date.now() - pAt <= SNAP_MAX_AGE ? { ...prev, at: pAt, stale: got.err } : got; prog++; render(); }),   /* 296b(피트 v02): 지난 숫자는 원래 받은 시각 그대로, 3시간 넘으면 못 읽음 */
+      ...CITIES.map(async c => { const prev = out.city[c.k], pAt = (prev && (prev.at || prevAt)) || 0; let got = await loadCity(c);
+        if (got.err && !/권한/.test(got.err)) { await sleep(RETRY_WAIT); const again = await loadCity(c); again.retried = 1; got = again; }   /* 320(피트 12-31): 못 읽은 구는 잠시 뒤 1회만 자동 재시도 — 키 거절은 다시 해도 같아서 안 함. 429·끊김은 gc() 안에서 따로 기다림 */
+        if (!got.err) got.at = Date.now();
+        const lastOk = prev && !prev.err && !prev.stale && pAt ? { at: pAt, hits: prev.hits || [], refs: prev.refs || [] } : (prev && prev.lastOk) || null;   /* 320: 이 기기에서 마지막으로 정상으로 읽은 값·시각(지어내지 않음 — 지난 성공본 그대로) */
+        out.city[c.k] = got.err && prev && !prev.err && Date.now() - pAt <= SNAP_MAX_AGE ? { ...prev, at: pAt, stale: got.err, status: got.status, retried: got.retried, lastOk } : got.err ? { ...got, lastOk } : got; prog++; render(); }),   /* 296b(피트 v02): 지난 숫자는 원래 받은 시각 그대로, 3시간 넘으면 못 읽음 */
     ]);
     const ats = CITIES.map(c => (out.city[c.k] || {}).at || 0); out.at = Math.min(...ats) || 0; delete out.part;   /* 296b: 저장 시각 = 가장 오래된 '마지막 성공' 시각(실패만 했으면 0 → 다음에 새로 읽음) */
     ls.set(CACHE, JSON.stringify(out));
@@ -645,6 +649,17 @@ function visitState() {
   if (miss.length) return { part: 1, key, server, conn, got, note: busy && !msgs.length ? "읽는 중…" : `${miss.length}곳 못 읽음 · ${why}` };
   if (stale.length || expd.length) return { part: 1, key, server, conn, got, note: `${stale.length + expd.length}곳 지난 숫자 · ${why}` };   /* 296b(피트 v02): 지난 숫자 구는 다른 화면처럼 빼고 읽은 구만 더함 */
   return old ? { old: 1, note: "지난 숫자 · 새로고침 필요" } : {};
+}
+/* 320(피트 12-31): 못 읽은 구를 0명으로 두지 않고 '마지막 정상 HH:MM 기준' 값을 따로 보여 줌 — 합계에는 넣지 않음(읽은 구만 더함) */
+function lastOkOf(c) { const d = DATA.city[c.k] || {}; if (d.lastOk && d.lastOk.at) return d.lastOk; if (d.stale && d.at) return { at: d.at, hits: d.hits || [], refs: d.refs || [] }; return null; }
+function hhmm(t) { const k = new Date(t + 9 * 3600e3); return `${String(k.getUTCHours()).padStart(2, "0")}:${String(k.getUTCMinutes()).padStart(2, "0")}`; }
+function lastOkLine(c) {
+  const d = DATA.city[c.k] || {}, lo = lastOkOf(c), code = d.status ? ` ${d.status}` : "", why = d.err || d.stale || "";
+  const head = `<span style="font-weight:800">${esc(c.name)}</span>: 지금 못 읽음${why ? ` (${esc(/서버 오류/.test(why) ? "통계 서버 오류" + code : why)})` : ""}${d.retried ? " · 자동 다시 읽기 1회도 실패" : ""}`;
+  if (!lo) return `${head} · 이 기기에 마지막 정상 값이 없어요 — 합계에서 빠짐`;
+  const sameDay = kstYmd(new Date(lo.at)) === kstYmd(new Date()), ds = days7(), t = ds[6].y;
+  const w7 = ds.reduce((a, x) => a + dayCount(lo.hits, "방문-하루", x.y), 0), day = kstYmd(new Date(lo.at)) === kstYmd(new Date()) ? "" : ` (${kstYmd(new Date(lo.at)).slice(5)})`;
+  return `${head} · <span style="font-weight:800">마지막 정상 ${hhmm(lo.at)}${day} 기준</span> ${sameDay ? `오늘 ${fmt(dayCount(lo.hits, "방문-하루", t))}명 · ` : ""}최근 7일 ${fmt(w7)}명 — 합계에는 넣지 않았어요`;
 }
 function freshLevel(v, hours) {
   if (v === null || v === undefined) return ["bad", "파일 없음"];
@@ -1323,13 +1338,13 @@ function renderPC() {
     const S = CITIES.map(c => [c, cityStats(c)]), sum = f => S.reduce((a, [, s]) => a + (s[f] || 0), 0);
     const errC = CITIES.filter(c => (DATA.city[c.k] || {}).err);
     var errBox = errC.length ? `<div class="pcard" style="border:2px solid #E8553F;margin-bottom:14px"><b style="color:#C93D22">통계를 못 읽은 도시 ${errC.length}곳</b> <button class="btn soft" style="margin-left:8px;height:30px" onclick="snapTried=false;loadSnap()">15분 전 모음으로 보기</button>
-      <div style="font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.7">${errC.map(c => `${c.name}: ${esc(DATA.city[c.k].err)}`).join("<br>")}</div></div>` : "";
+      <div style="font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.7">${errC.map(c => lastOkLine(c)).join("<br>")}</div></div>` : "";   /* 320: 오류 번호·재시도·마지막 정상 값 */
     const adAll = S.reduce((a, [, s]) => a + s.ad.reduce((b, h) => b + h.count, 0), 0);
     const new30 = CITIES.filter(c => !cityBad(c)).reduce((t, c) => t + days7(30).reduce((a, x) => a + dayCount((DATA.city[c.k] || {}).hits || [], "방문-새로", x.y), 0), 0);
     const pct = (a, b) => b ? Math.round((a - b) / b * 100) : 0, d1 = pct(sum("today"), sum("yest"));
     const worst = CITIES.filter(c => cityHealth(c) !== "ok").map(c => c.name);
     const vs = visitState(), vn = (n, u) => vs.none ? `<span aria-label="${vs.wait ? "읽는 중" : "못 읽음"}">—</span>` : `${fmt(n)}<small>${u}</small>`, vd = (t, cls = "light") => vs.note ? `<div class="d" style="color:${vs.wait ? "var(--muted)" : "var(--coral-ink)"}">${vs.note}</div>` : `<div class="d ${cls}">${t}</div>`;
-    const vfix = vs.note && !vs.wait ? `<div class="pcard vfix"><b>${vs.none && vs.expd ? "마지막으로 읽은 지 3시간이 지나 숫자를 쓰지 않아요. '다시 읽기'를 눌러 주세요." : vs.none ? "방문 통계를 읽지 못했어요. 0명이라는 뜻이 아니에요." : vs.part ? "일부 구의 방문 통계가 빠졌어요. 아래 숫자는 읽은 구만 더한 값이에요." : "아래는 지난번에 읽은 숫자예요. 지금 숫자와 다를 수 있어요."}</b>${vs.got ? `<p class="sub" style="margin:6px 0 0">${esc(vs.got)}</p>` : ""}${vs.empty ? `<p class="sub" style="margin:8px 0 0">이 기기에 받아 둔 방문 기록이 비어 있어요. '이 기기 통계 기억 지우고 다시 읽기'를 눌러 주세요. 그래도 0이면 통계 키를 확인해 주세요.</p>` : vs.key ? `<p class="sub" style="margin:8px 0 0">이 기기에 넣어 둔 GoatCounter 키가 거절됐어요. 패드에서 쓰는 것과 같은 '통계 읽기' 키를 다시 넣어 주세요.</p>` : vs.server ? `<p class="sub" style="margin:8px 0 0">통계 서버(GoatCounter)가 오류를 돌려줬어요. 잠시 뒤 '다시 읽기'를 눌러 주세요.</p>` : vs.conn ? `<p class="sub" style="margin:8px 0 0">통계 서버(goatcounter.com)에 연결하지 못했어요. 인터넷 연결을 확인해 주세요. 이 기기에서만 계속되면 다른 브라우저(예: 크롬)로 열거나, 브라우저의 광고 차단·추적 방지를 이 주소에서 꺼 보세요.</p>` : ""}<div class="row2"><button class="btn soft" onclick="refreshAll()" ${busy ? "disabled" : ""}>다시 읽기</button><button class="btn soft" onclick="resetStatsCache()" ${busy ? "disabled" : ""}>이 기기 통계 기억 지우고 다시 읽기</button>${vs.key ? `<button class="btn soft" onclick="pcGo('security')">통계 키 확인하기 ›</button>` : ""}</div></div>` : "";
+    const vfix = vs.note && !vs.wait ? `<div class="pcard vfix"><b>${vs.none && vs.expd ? "마지막으로 읽은 지 3시간이 지나 숫자를 쓰지 않아요. '다시 읽기'를 눌러 주세요." : vs.none ? "방문 통계를 읽지 못했어요. 0명이라는 뜻이 아니에요." : vs.part ? "일부 구의 방문 통계가 빠졌어요. 아래 숫자는 읽은 구만 더한 값이에요." : "아래는 지난번에 읽은 숫자예요. 지금 숫자와 다를 수 있어요."}</b>${vs.got ? `<p class="sub" style="margin:6px 0 0">${esc(vs.got)}</p>` : ""}${vs.part || vs.none ? CITIES.filter(c => cityBad(c) && DATA.city[c.k] && (DATA.city[c.k].err || DATA.city[c.k].stale)).map(c => `<p class="sub lastok320" style="margin:4px 0 0">${lastOkLine(c)}</p>`).join("") : ""}${vs.empty ? `<p class="sub" style="margin:8px 0 0">이 기기에 받아 둔 방문 기록이 비어 있어요. '이 기기 통계 기억 지우고 다시 읽기'를 눌러 주세요. 그래도 0이면 통계 키를 확인해 주세요.</p>` : vs.key ? `<p class="sub" style="margin:8px 0 0">이 기기에 넣어 둔 GoatCounter 키가 거절됐어요. 패드에서 쓰는 것과 같은 '통계 읽기' 키를 다시 넣어 주세요.</p>` : vs.server ? `<p class="sub" style="margin:8px 0 0">통계 서버(GoatCounter)가 오류를 돌려줬어요. 잠시 뒤 '다시 읽기'를 눌러 주세요.</p>` : vs.conn ? `<p class="sub" style="margin:8px 0 0">통계 서버(goatcounter.com)에 연결하지 못했어요. 인터넷 연결을 확인해 주세요. 이 기기에서만 계속되면 다른 브라우저(예: 크롬)로 열거나, 브라우저의 광고 차단·추적 방지를 이 주소에서 꺼 보세요.</p>` : ""}<div class="row2"><button class="btn soft" onclick="refreshAll()" ${busy ? "disabled" : ""}>다시 읽기</button><button class="btn soft" onclick="resetStatsCache()" ${busy ? "disabled" : ""}>이 기기 통계 기억 지우고 다시 읽기</button>${vs.key ? `<button class="btn soft" onclick="pcGo('security')">통계 키 확인하기 ›</button>` : ""}</div></div>` : "";
     body = statusBoard() + opsPanel() + errBox + gatePanel() + regionPanel() + opsLogPanel() + evidencePanel() + `<div class="hd" style="margin:0 0 8px"><h3>방문 통계</h3></div>${vfix}<div class="pkpis">
       <div class="pcard"><div class="k">오늘 방문한 사람</div><div class="v">${vs.old ? "—" : vn(sum("today"), "명")}</div>${vd(`어제(${fmt(sum("yest"))})보다 ${d1 >= 0 ? "+" : ""}${d1}%`, d1 >= 0 ? "up" : "dn")}</div>
       <div class="pcard"><div class="k">최근 7일 방문</div><div class="v">${vn(sum("w7"), "명")}</div>${vd(`하루 평균 ${fmt(Math.round(sum("w7") / 7))}명`)}</div>
