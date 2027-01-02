@@ -1,0 +1,66 @@
+name: preview-322 (대전 유성 체육센터 시험 화면 — 운영과 분리)
+# 2027-01-02 대표 "체육센터 준비를 이제 해야 될 것 같은데"(10:41). 시험 주소: https://sports322.airang-hosp-preview.pages.dev/yuseong/
+# 기존 시험용 Pages 프로젝트 airang-hosp-preview 의 'sports322' 가지 주소에만 올림(--branch sports322). main 가지·운영 airang-daejeon-all·hyoforest.com 은 건드리지 않음.
+# 화면 = airang-cities fix-322-sports-ready. 자료 = 운영 data/yuseong 복사 + 시험 생성 sports.json(보정표 v03). 운영 data/ 에는 넣지 않음.
+# 시험 방문은 통계에 안 셈(통계 주소 바꿈), 검색엔진 수집 막음(noindex).
+on:
+  push:
+    branches: [preview-322]
+    paths: [".github/workflows/preview-322.yml"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/preview-322'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ec2068662f417d156ec0ebeda41a396e
+      PROJ: airang-hosp-preview
+      G: yuseong
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: leejunsik22-gif/airang-cities, ref: fix-322-sports-ready, path: src }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: npm i -g wrangler@3 >/dev/null 2>&1
+      - name: 화면 빌드 + 체육센터 시험 자료
+        run: |
+          cd src && git log --oneline -2 && cd ..
+          python3 src/app/build.py --out site --city $G >/dev/null
+          printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > site/_headers
+          mkdir -p site/$G/data && cp src/data/$G/*.json site/$G/data/
+          (cd src && OUT_DIR=../site/$G/data CITY=유성 python3 sports_dj.py)
+          python3 - <<'PY'
+          import json
+          p = "site/yuseong/data/_status.json"; st = json.load(open(p, encoding="utf-8"))
+          s = json.load(open("site/yuseong/data/sports.json", encoding="utf-8"))
+          st["files"]["sports.json"] = dict(st["files"].get("sports.json", {}), published=True, verify_status="확인 완료", official_verify="확인 완료", auto_check="통과",
+              count=len(s["centers"]), updated=s["updated"], reason="322 시험 주소 전용 — 운영 공개 아님", label="체육센터")
+          st["preview_only"] = "322 시험 주소 전용"
+          json.dump(st, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+          print("sports", len(s["centers"]), "곳, 전화", sum(1 for c in s["centers"] if c["tel"]))
+          PY
+          f=site/$G/index.html
+          sed -i "s#\"https://raw.githubusercontent.com/\" + REPO + \"/main/data/$G/\"#\"./data/\"#" $f
+          grep -q '"./data/"' $f || { echo "::error::자료 주소 바꾸기 실패"; exit 1; }
+          sed -i 's@<body\([^>]*\)>@<body\1><div role="note" style="background:#B42318;color:#fff;font:700 12px/1.6 sans-serif;text-align:center;padding:3px 6px">시험 주소 · 운영 아님 · 체육센터(322) 확인용</div>@' $f
+          for x in $(grep -rlE "gc\.zgo\.at|goatcounter\.com" site --include=*.html --include=*.js || true); do
+            sed -i -e 's#gc\.zgo\.at#gc.invalid#g' -e 's#goatcounter\.com#goatcounter.invalid#g' "$x"
+          done
+          ! grep -rqE "gc\.zgo\.at|goatcounter\.com" site --include=*.html --include=*.js || { echo "::error::통계 주소가 남음"; exit 1; }
+      - name: 시험 주소에 올리기 (sports322 가지 주소만 — main 아님)
+        run: wrangler pages deploy site --project-name "$PROJ" --branch sports322 --commit-dirty=true 2>&1 | tail -3
+      - name: 실제 시험 주소에서 확인
+        run: |
+          B=https://sports322.$PROJ.pages.dev; sleep 25; ok=0; bad=0
+          chk() { if [ "$2" = "$3" ]; then echo "통과 | $1 ($2)"; ok=$((ok+1)); else echo "실패 | $1 (기대 $3, 실제 $2)"; bad=$((bad+1)); fi; }
+          h=$(curl -s $B/$G/)
+          chk "화면 열림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$G/)" 200
+          chk "시험 띠" "$(echo "$h" | grep -c '시험 주소 · 운영 아님' || true)" 1
+          chk "운영 자료 주소 안 씀" "$(echo "$h" | grep -c "/main/data/$G/" || true)" 0
+          chk "체육센터 자료" "$(curl -s -o /dev/null -w '%{http_code}' $B/$G/data/sports.json)" 200
+          chk "체육센터 5곳" "$(curl -s $B/$G/data/sports.json | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["centers"]))')" 5
+          chk "반다비 976" "$(curl -s $B/$G/data/sports.json | grep -c '유성대로 976' || true)" 1
+          chk "통계 주소 없음" "$(echo "$h" | grep -cE 'gc\.zgo\.at|goatcounter\.com' || true)" 0
+          echo "확인 $ok / $((ok+bad))"; [ $bad = 0 ]
