@@ -1,4 +1,5 @@
 name: preview-322 (대전 유성 체육센터 시험 화면 — 운영과 분리)
+# 322b(2027-01-02): 대표 갤럭시 확인에서 전체 메뉴에 체육센터 단추 없음 → 앱 수정(fix-322-sports-ready 4fda4c4) 반영해 다시 올림
 # 2027-01-02 대표 "체육센터 준비를 이제 해야 될 것 같은데"(10:41). 시험 주소: https://sports322.airang-hosp-preview.pages.dev/yuseong/
 # 기존 시험용 Pages 프로젝트 airang-hosp-preview 의 'sports322' 가지 주소에만 올림(--branch sports322). main 가지·운영 airang-daejeon-all·hyoforest.com 은 건드리지 않음.
 # 화면 = airang-cities fix-322-sports-ready. 자료 = 운영 data/yuseong 복사 + 시험 생성 sports.json(보정표 v03). 운영 data/ 에는 넣지 않음.
@@ -62,5 +63,6 @@ jobs:
           chk "체육센터 자료" "$(curl -s -o /dev/null -w '%{http_code}' $B/$G/data/sports.json)" 200
           chk "체육센터 5곳" "$(curl -s $B/$G/data/sports.json | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["centers"]))')" 5
           chk "반다비 976" "$(curl -s $B/$G/data/sports.json | grep -c '유성대로 976' || true)" 1
+          chk "전체 메뉴 체육센터 단추 코드" "$(echo "$h" | grep -c 'gated("sports") ? \[\] : \[\["sports"' || true)" 1
           chk "통계 주소 없음" "$(echo "$h" | grep -cE 'gc\.zgo\.at|goatcounter\.com' || true)" 0
           echo "확인 $ok / $((ok+bad))"; [ $bad = 0 ]
