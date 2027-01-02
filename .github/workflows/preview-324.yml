@@ -1,4 +1,5 @@
 name: preview-324 (동네 할인 공식 자료 시험 화면 — 대전 서구 1곳, 운영과 분리)
+# 324b(2027-01-02): 대표 갤럭시 확인 후 전체 메뉴에 동네 할인 단추 추가(fix-324-deals b1b33b4) 반영해 다시 올림
 # 2027-01-02 대표 지시("일자리랑 동네 할인을 빨리 만들어서 준비하자"). 시험 주소: https://deals324.airang-hosp-preview.pages.dev/djseogu/#deals
 # 기존 시험용 Pages 프로젝트 airang-hosp-preview 의 'deals324' 가지 주소에만 올림. main 가지·다른 시험 가지·운영 airang-daejeon-all·hyoforest.com 은 건드리지 않음.
 # 화면 = airang-cities fix-324-deals 가지. 자료 = 그 가지의 data/djseogu/ 를 시험 화면 폴더에 복사하고 deals.json 만 staging/324/djseogu/deals.json 으로 바꿈. 운영 data/ 변경 없음.
@@ -65,6 +66,7 @@ jobs:
           chk "운영 자료 주소 안 씀" "$(echo "$h" | grep -c "/main/data/$G/" || true)" 0
           chk "공식판 코드 있음" "$(echo "$h" | grep -c 'function viewDealsOfficial' || true)" 1
           d=$(curl -s $B/$G/data/deals.json)
+          chk "전체 메뉴 동네 할인 단추 코드" "$(curl -s $B/$G/ | grep -c 'gated("deals") ? \[\] : \[\["deals"' || true)" 1
           chk "할인 자료 열림" "$(curl -s -o /dev/null -w '%{http_code}' $B/$G/data/deals.json)" 200
           chk "할인 자료 공식판" "$(echo "$d" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("kind"))')" official
           chk "휴대폰 번호 없음" "$(echo "$d" | grep -cE '01[016789][- .]?[0-9]{3,4}[- .]?[0-9]{4}' || true)" 0
